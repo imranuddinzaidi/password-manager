@@ -1,4 +1,4 @@
-import 'package:backend_free_vault_android/schema/vault_envelope_validator.dart';
+import 'package:xoovault_android/schema/vault_envelope_validator.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {

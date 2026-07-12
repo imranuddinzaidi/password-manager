@@ -1,7 +1,10 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Required only for direct-to-Google-Drive sync of the user's own encrypted
+         vault objects. No developer backend is ever contacted. -->
+    <uses-permission android:name="android.permission.INTERNET" />
     <application
         android:allowBackup="false"
-        android:label="Backend-Free Vault (Experimental)"
+        android:label="XooVault"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher"
         android:usesCleartextTraffic="false">

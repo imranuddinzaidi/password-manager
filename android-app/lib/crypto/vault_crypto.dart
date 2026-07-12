@@ -30,7 +30,7 @@ final class VaultCrypto {
     final key = await hkdf.deriveKey(
       secretKey: crypto.SecretKey(recoveryKey),
       nonce: utf8.encode(vaultId),
-      info: utf8.encode('vaultbridge/v1/recovery-wrap'),
+      info: utf8.encode('xoovault/v1/recovery-wrap'),
     );
     return sodium.secureCopy(Uint8List.fromList(await key.extractBytes()));
   }

@@ -1,4 +1,4 @@
-name: backend_free_vault_android
+name: xoovault_android
 description: "Experimental local-first password-manager Android skeleton."
 # The following line prevents the package from being accidentally published to
 # pub.dev using `flutter pub publish`. This is preferred for private packages.
@@ -35,6 +35,8 @@ dependencies:
   cryptography: 2.9.0
   sqflite: ^2.4.2
   path: ^1.9.1
+  google_sign_in: ^7.2.0
+  http: ^1.6.0
 
 dev_dependencies:
   flutter_test:

@@ -1,7 +1,7 @@
 final class VaultItem {
-  const VaultItem({required this.id, required this.type, required this.title, required this.tags, required this.favorite, required this.createdAt, required this.updatedAt, required this.revision, this.username, this.password, this.urls = const [], this.notes, this.content, this.noteFormat});
-  final String id, type, title;
-  final String? username, password, notes, content, noteFormat;
+  const VaultItem({required this.id, required this.type, required this.title, required this.tags, required this.favorite, required this.createdAt, required this.updatedAt, required this.revision, required this.lastWriterDeviceId, this.parentRevisionHash, this.username, this.password, this.urls = const [], this.notes, this.content, this.noteFormat});
+  final String id, type, title, lastWriterDeviceId;
+  final String? username, password, notes, content, noteFormat, parentRevisionHash;
   final List<String> urls, tags;
   final bool favorite;
   final int createdAt, updatedAt, revision;

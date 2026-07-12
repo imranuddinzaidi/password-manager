@@ -1,4 +1,4 @@
-package org.backendfreevault.android
+package org.xoovault.android
 
 import android.os.Bundle
 import android.view.WindowManager

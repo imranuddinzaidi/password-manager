@@ -2,7 +2,7 @@
 /// Full JSON-schema validation is intentionally deferred until that shared contract
 /// has completed the required coordinator/security review.
 abstract final class VaultFormat {
-  static const formatIdentifier = 'backend-free-vault';
+  static const formatIdentifier = 'xoovault';
   static const version1 = 1;
   static const xchacha20Poly1305NonceBytes = 24;
 }
@@ -41,7 +41,7 @@ abstract final class VaultEnvelopeValidator {
     if (metadata.vaultId.isEmpty || metadata.itemId.isEmpty || metadata.deviceId.isEmpty) {
       return const InvalidEnvelope('Required metadata is missing');
     }
-    if (!{'login', 'secureNote', 'tombstone'}.contains(metadata.itemType)) {
+    if (!{'login', 'secure-note', 'tombstone'}.contains(metadata.itemType)) {
       return const InvalidEnvelope('Unknown item type');
     }
     if (metadata.revision < 1) return const InvalidEnvelope('Revision must be positive');
