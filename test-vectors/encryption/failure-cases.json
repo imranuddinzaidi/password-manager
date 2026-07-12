@@ -1,0 +1,1 @@
+{"wrongPassword":{"expected":"authentication-failure"},"wrongRecoveryKey":{"expected":"authentication-failure"},"tamperedCiphertext":{"expected":"authentication-failure"},"tamperedAssociatedData":{"expected":"authentication-failure"},"nonceLength":{"inputBytes":23,"expected":"reject-before-decrypt"},"nonceUniqueness":{"encryptions":10000,"expected":"all-nonces-distinct"}}

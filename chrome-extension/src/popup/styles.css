@@ -1,0 +1,12 @@
+:root { color-scheme: light dark; font: 14px/1.4 system-ui, sans-serif; }
+body { margin: 0; min-width: 340px; }
+main { padding: 16px; }
+h1 { margin: 0; font-size: 18px; }
+h2 { font-size: 15px; margin: 14px 0 5px; }
+.warning { border-left: 4px solid #b45309; padding-left: 8px; }
+nav { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
+button, input { font: inherit; padding: 6px 8px; }
+button.active { outline: 2px solid #2563eb; }
+.fill, .settings { border-top: 1px solid #777; margin-top: 14px; }
+label { display: block; margin: 8px 0; }
+#auto-lock { width: 3.5em; }

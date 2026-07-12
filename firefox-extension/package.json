@@ -1,0 +1,24 @@
+{
+  "name": "backend-free-vault-firefox-extension",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Experimental Firefox WebExtensions shell for the backend-free vault.",
+  "type": "module",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "check": "tsc -p tsconfig.json --noEmit",
+    "test": "npm run build && node dist/tests/run.js",
+    "package": "npm run build && web-ext build --overwrite-dest --source-dir dist --artifacts-dir web-ext-artifacts",
+    "lint": "npm run check"
+  },
+  "devDependencies": {
+    "@types/firefox-webext-browser": "120.0.4",
+    "esbuild": "0.25.9",
+    "typescript": "5.6.3",
+    "web-ext": "10.5.0"
+  },
+  "dependencies": {
+    "libsodium-sumo": "0.8.2",
+    "libsodium-wrappers-sumo": "0.8.2"
+  }
+}

@@ -1,0 +1,1 @@
+{"vaultId":"11111111-1111-4111-8111-111111111111","baseRevision":4,"operations":[{"deviceId":"33333333-3333-4333-8333-333333333333","counter":5,"newRevision":5,"branch":"android"},{"deviceId":"99999999-9999-4999-8999-999999999999","counter":8,"newRevision":5,"branch":"chrome"}],"expected":"preserve-conflict; do-not-select-by-timestamp"}

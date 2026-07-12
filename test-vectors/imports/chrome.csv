@@ -1,0 +1,2 @@
+name,url,username,password,note
+Synthetic Chrome,https://accounts.example.test,demo@example.test,not-a-real-password,fixture only

@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+  <head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>Password Manager</title><link rel="stylesheet" href="styles.css"></head>
+  <body>
+    <main>
+      <header><h1>Password Manager</h1><p class="warning" role="alert">Experimental build — do not use with important credentials. Independent security review is required.</p></header>
+      <p id="status" aria-live="polite"></p>
+      <section id="locked-view">
+        <h2>Local vault</h2>
+        <form id="create-form"><label>New master password <input name="masterPassword" type="password" required autocomplete="new-password"></label><button>Create encrypted vault</button></form>
+        <form id="unlock-form"><label>Master password <input name="masterPassword" type="password" required autocomplete="current-password"></label><button>Unlock</button></form>
+        <form id="recovery-form"><label>Recovery key <input name="recoveryKey" type="password" required autocomplete="off"></label><button>Unlock with recovery key</button></form>
+        <p id="recovery-output" class="warning" hidden></p>
+      </section>
+      <section id="unlocked-view" hidden>
+        <div class="actions"><button id="lock-button">Lock now</button><button id="export-button">Export encrypted backup</button></div>
+        <nav aria-label="Primary navigation"><button data-view="all" class="active">All items</button><button data-view="logins">Logins</button><button data-view="notes">Secure notes</button><button data-view="favorites">Favorites</button><button data-view="generator">Generator</button><button data-view="transfer">Import / Export</button><button data-view="settings">Settings</button></nav>
+        <label>Search <input id="search" type="search" autocomplete="off"></label>
+        <ul id="items" aria-label="Vault items"></ul>
+        <section><h2>Add login</h2><form id="login-form"><label>Title <input name="title" required></label><label>Username <input name="username"></label><label>Password <input name="password" type="password" required></label><label>URL <input name="url" type="url" placeholder="https://example.com" required></label><label>Tags <input name="tags" placeholder="work, email"></label><label>Notes <textarea name="notes"></textarea></label><label><input name="favorite" type="checkbox"> Favorite</label><button>Save login</button></form></section>
+        <section><h2>Add secure note</h2><form id="note-form"><label>Title <input name="title" required></label><label>Content <textarea name="content" required></textarea></label><label>Tags <input name="tags"></label><label>Format <select name="format"><option value="plain">Plain text</option><option value="markdown">Markdown</option></select></label><button>Save note</button></form></section>
+        <section><h2>Password generator</h2><button id="generate-password">Generate password</button><button id="generate-passphrase">Generate passphrase</button><output id="generator-output"></output></section>
+        <section><h2>Import / export</h2><p>Encrypted backup is recommended. CSV is plaintext and must be handled carefully.</p><button id="export-csv">Export plaintext CSV</button><label>CSV import data <textarea id="csv-import" placeholder="Paste CSV only after reviewing the source"></textarea></label><label><input id="csv-confirm" type="checkbox"> I reviewed this import preview and accept creating selected rows.</label><button id="import-csv">Import CSV</button></section>
+        <section class="fill"><h2>Manual autofill</h2><p id="page-status">Checking the active page…</p><p>Select a login, then use its Autofill button. No form is submitted.</p></section>
+        <section class="settings"><h2>Settings</h2><label for="auto-lock">Auto-lock after <input id="auto-lock" type="number" min="1" max="60" value="5"> minutes</label><button id="save-settings">Save settings</button><p id="settings-status" aria-live="polite"></p></section>
+      </section>
+    </main>
+    <script type="module" src="popup.ts"></script>
+  </body>
+</html>

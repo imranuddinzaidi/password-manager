@@ -1,0 +1,2 @@
+url,username,password,extra,name,grouping,fav
+https://accounts.example.test,demo@example.test,not-a-real-password,fixture only,Synthetic LastPass,demo,1

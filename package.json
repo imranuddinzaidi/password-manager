@@ -1,0 +1,13 @@
+{
+  "name": "vaultbridge-shared-contract",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "vectors:verify": "node scripts/verify-test-vectors.mjs",
+    "vectors:crypto": "node scripts/verify-crypto-vectors.mjs"
+  },
+  "devDependencies": {
+    "libsodium-wrappers-sumo": "0.8.2"
+  }
+}

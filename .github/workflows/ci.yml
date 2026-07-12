@@ -1,0 +1,57 @@
+name: bootstrap-ci
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  shared-vectors:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - run: node scripts/verify-test-vectors.mjs
+      - run: node scripts/verify-crypto-vectors.mjs
+      - run: node scripts/dependency-inventory.mjs
+      - run: node scripts/secret-scan.mjs
+      - run: node scripts/license-check.mjs
+  chrome:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm, cache-dependency-path: chrome-extension/package-lock.json }
+      - run: npm ci
+        working-directory: chrome-extension
+      - run: npm run verify
+        working-directory: chrome-extension
+      - run: npm audit --omit=dev
+        working-directory: chrome-extension
+  firefox:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm, cache-dependency-path: firefox-extension/package-lock.json }
+      - run: npm ci
+        working-directory: firefox-extension
+      - run: npm run check
+        working-directory: firefox-extension
+      - run: npm test
+        working-directory: firefox-extension
+      - run: npm run package
+        working-directory: firefox-extension
+      - run: npm audit --omit=dev
+        working-directory: firefox-extension
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with: { channel: stable }
+      - run: flutter pub get
+        working-directory: android-app
+      - run: flutter analyze
+        working-directory: android-app
+      - run: flutter test
+        working-directory: android-app

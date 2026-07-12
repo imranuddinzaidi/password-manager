@@ -1,0 +1,21 @@
+{
+  "name": "backend-free-password-manager-chrome",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Experimental Manifest V3 client for the backend-free password manager.",
+  "scripts": {
+    "clean": "node ./scripts/clean.mjs",
+    "typecheck": "tsc --noEmit",
+    "build": "npm run clean && vite build && vite build --mode content && node ./scripts/copy-static.mjs",
+    "test": "tsc && vite build --mode test && node ./dist-tests/tests/run.js && node ./scripts/verify-crypto-vectors.cjs",
+    "verify": "npm run typecheck && npm run test && npm run build"
+  },
+  "devDependencies": {
+    "typescript": "5.8.3",
+    "vite": "8.1.4"
+  },
+  "dependencies": {
+    "libsodium-wrappers-sumo": "0.8.2"
+  }
+}

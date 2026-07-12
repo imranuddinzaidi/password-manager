@@ -1,0 +1,11 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://vaultbridge.invalid/schema/common.json",
+  "$defs": {
+    "uuid": {"type":"string","pattern":"^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"},
+    "base64url": {"type":"string","pattern":"^[A-Za-z0-9_-]+$"},
+    "timestamp": {"type":"integer","minimum":0},
+    "hash": {"type":"string","pattern":"^[A-Za-z0-9_-]{43}$"},
+    "nonce": {"type":"string","pattern":"^[A-Za-z0-9_-]{32}$"}
+  }
+}

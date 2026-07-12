@@ -1,0 +1,18 @@
+# Node and browser build products
+**/node_modules/
+**/dist/
+**/web-ext-artifacts/
+
+# Android/Gradle products
+**/.gradle/
+**/build/
+android-app/local.properties
+
+# Local IDE and signing material
+.idea/
+*.iml
+*.jks
+*.keystore
+*.pem
+*.p12
+.env

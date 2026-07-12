@@ -1,0 +1,1 @@
+{"acceptedSources":["chrome.csv","firefox.csv","bitwarden.csv","lastpass.csv","1password.csv","generic.csv"],"normalizedUrl":"https://accounts.example.test/","formulaEscapePrefixes":["=","+","-","@"],"malformedCsv":"report-row-error-without-crash"}

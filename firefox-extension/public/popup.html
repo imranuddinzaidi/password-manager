@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Backend-Free Vault</title>
+    <link rel="stylesheet" href="popup.css" />
+  </head>
+  <body>
+    <main>
+      <header>
+        <h1>Backend-Free Vault</h1>
+        <p class="warning" role="alert">Experimental: do not store important credentials. No independent security review has occurred.</p>
+      </header>
+      <nav aria-label="Vault navigation">
+        <button data-view="items" class="active">All items</button>
+        <button data-view="logins">Logins</button>
+        <button data-view="notes">Secure notes</button>
+        <button data-view="favorites">Favorites</button>
+        <button data-view="generator">Generator</button>
+        <button data-view="settings">Settings</button>
+        <button data-view="tests">Tests</button>
+      </nav>
+      <section id="view" aria-live="polite"></section>
+    </main>
+    <script type="module" src="popup/index.js"></script>
+  </body>
+</html>

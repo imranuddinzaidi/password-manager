@@ -1,0 +1,2 @@
+folder,favorite,type,name,notes,fields,login_uri,login_username,login_password,login_totp
+demo,1,login,Synthetic Bitwarden,fixture only,,https://accounts.example.test,demo@example.test,not-a-real-password,

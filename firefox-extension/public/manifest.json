@@ -1,0 +1,33 @@
+{
+  "manifest_version": 3,
+  "name": "Backend-Free Vault (Experimental)",
+  "version": "0.1.0",
+  "description": "Experimental local-first encrypted password manager. Do not use with important credentials.",
+  "action": {
+    "default_title": "Backend-Free Vault",
+    "default_popup": "popup.html"
+  },
+  "background": {
+    "service_worker": "background/index.js",
+    "type": "module"
+  },
+  "permissions": ["storage", "tabs", "identity"],
+  "host_permissions": ["https://*/*", "https://accounts.google.com/*", "https://oauth2.googleapis.com/*", "https://www.googleapis.com/*"],
+  "content_scripts": [
+    {
+      "matches": ["<all_urls>"],
+      "js": ["content/index.js"],
+      "run_at": "document_idle",
+      "all_frames": true
+    }
+  ],
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "backend-free-vault@example.invalid",
+      "strict_min_version": "121.0"
+    }
+  },
+  "content_security_policy": {
+    "extension_pages": "script-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'"
+  }
+}
