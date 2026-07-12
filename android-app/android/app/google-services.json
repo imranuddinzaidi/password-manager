@@ -1,0 +1,39 @@
+{
+  "project_info": {
+    "project_number": "209691378062",
+    "project_id": "xoovault-password-manager",
+    "storage_bucket": "xoovault-password-manager.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:209691378062:android:758cd5694e463da258a4df",
+        "android_client_info": {
+          "package_name": "org.xoovault.android"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "209691378062-qh9kk77lu2n9qcpk1uc35egd5oleortn.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyC55lZU99xqX3KhK3viUyyu41qQCJn3_2E"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "209691378062-qh9kk77lu2n9qcpk1uc35egd5oleortn.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

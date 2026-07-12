@@ -1,19 +1,25 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'package:sodium/sodium.dart';
 
 import 'crypto/vault_crypto.dart';
 import 'domain/drive_sync_coordinator.dart';
 import 'domain/local_vault_service.dart';
+import 'domain/sync_account_service.dart';
 import 'domain/vault_models.dart';
 import 'onboarding/onboarding_carousel.dart';
 import 'settings/settings_repository.dart';
 import 'storage/encrypted_vault_store.dart';
 
+const _googleDriveServerClientId =
+    '209691378062-kkuc5a35imu70k2s6cngghs9tkrcc6ve.apps.googleusercontent.com';
+
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await Firebase.initializeApp();
   // Fail closed if the pinned crypto provider is unavailable.
   final crypto = await initializeVaultCrypto();
   final store = await EncryptedVaultStore.open();
@@ -51,12 +57,11 @@ class _XooVaultAppState extends State<XooVaultApp>
   /// Recreated only when the configured client ID actually changes, so a
   /// live Google Sign-In session survives unrelated settings/rebuilds.
   DriveSyncCoordinator? get _driveSync {
-    if (_settings.googleServerClientId.isEmpty) return null;
-    if (_cachedDriveSyncClientId != _settings.googleServerClientId) {
+    if (_cachedDriveSyncClientId != _googleDriveServerClientId) {
       _cachedDriveSync = DriveSyncCoordinator(
-        serverClientId: _settings.googleServerClientId,
+        serverClientId: _googleDriveServerClientId,
       );
-      _cachedDriveSyncClientId = _settings.googleServerClientId;
+      _cachedDriveSyncClientId = _googleDriveServerClientId;
     }
     return _cachedDriveSync;
   }
@@ -1211,10 +1216,15 @@ class _AccessPanel extends StatefulWidget {
 
 class _AccessPanelState extends State<_AccessPanel> {
   final _formKey = GlobalKey<FormState>();
+  final _syncAccount = SyncAccountService();
+  final _username = TextEditingController();
+  final _email = TextEditingController();
+  final _accountPassword = TextEditingController();
   final _password = TextEditingController();
   final _confirmation = TextEditingController();
   final _recovery = TextEditingController();
   var _createMode = false;
+  bool? _syncMode;
   var _recoveryMode = false;
   var _busy = false;
 
@@ -1233,6 +1243,9 @@ class _AccessPanelState extends State<_AccessPanel> {
 
   @override
   void dispose() {
+    _username.dispose();
+    _email.dispose();
+    _accountPassword.dispose();
     _password.dispose();
     _confirmation.dispose();
     _recovery.dispose();
@@ -1249,8 +1262,19 @@ class _AccessPanelState extends State<_AccessPanel> {
     setState(() => _busy = true);
     try {
       if (_createMode) {
+        if (_syncMode == true) {
+          await _syncAccount.signUp(
+            username: _username.text,
+            email: _email.text,
+            accountPassword: _accountPassword.text,
+          );
+          final driveSync = widget.driveSync;
+          if (driveSync == null) throw StateError('Drive sync is unavailable.');
+          await driveSync.connect();
+        }
         final setup = await service.prepareCreate(
           masterPassword: _password.text,
+          username: _syncMode == true ? _username.text : null,
           vaultId: _newVaultId(service),
         );
         final recoveryText = base64UrlEncode(
@@ -1265,6 +1289,21 @@ class _AccessPanelState extends State<_AccessPanel> {
         if (confirmed == true) {
           await service.commitSetup(setup);
           final vaultId = await service.vaultId();
+          if (_syncMode == true) {
+            final account = widget.driveSync?.account;
+            if (account == null) throw StateError('Google Drive is not connected.');
+            await _syncAccount.linkDriveAccount(
+              driveAccountId: account.id,
+              driveEmail: account.email,
+              vaultId: vaultId,
+            );
+            final header = await service.store.readHeader();
+            if (header == null) throw StateError('Vault header was not saved.');
+            await widget.driveSync!.uploadBootstrap(
+              _syncAccount.currentUser!.uid,
+              Uint8List.fromList(utf8.encode(jsonEncode(header))),
+            );
+          }
           if (mounted) {
             widget.onUnlocked(setup.vaultKey, vaultId);
             await _offerDriveConnect();
@@ -1292,6 +1331,9 @@ class _AccessPanelState extends State<_AccessPanel> {
         if (mounted) widget.onUnlocked(key, await service.vaultId());
       }
       _password.clear();
+      _username.clear();
+      _email.clear();
+      _accountPassword.clear();
       _confirmation.clear();
       _recovery.clear();
     } catch (_) {
@@ -1417,9 +1459,28 @@ class _AccessPanelState extends State<_AccessPanel> {
         ),
       );
     }
+    if (_createMode && _syncMode == null) {
+      return Card(
+        child: Padding(
+          padding: const EdgeInsets.all(20),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('How would you like to use XooVault?', style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800)),
+              const SizedBox(height: 8),
+              const Text('Local-only vaults never show Drive sync. Synced vaults require an account and Google Drive permission.'),
+              const SizedBox(height: 16),
+              FilledButton.icon(onPressed: () => setState(() => _syncMode = false), icon: const Icon(Icons.phone_android_outlined), label: const Text('Use this device only')),
+              const SizedBox(height: 10),
+              OutlinedButton.icon(onPressed: () => setState(() => _syncMode = true), icon: const Icon(Icons.cloud_sync_outlined), label: const Text('Sync across devices')),
+            ],
+          ),
+        ),
+      );
+    }
     final title = _createMode ? 'Create a vault' : 'Unlock a vault';
     final description = _createMode
-        ? 'Choose a strong master password. You will then save and confirm a one-time recovery key.'
+        ? 'Choose a username for optional sync and a strong master password. You will then save and confirm a one-time recovery key.'
         : _recoveryMode
         ? 'Enter the recovery key you saved during setup.'
         : 'Unlock the encrypted local vault with its master password.';
@@ -1445,6 +1506,46 @@ class _AccessPanelState extends State<_AccessPanel> {
                 ),
               ),
               const SizedBox(height: 16),
+              if (_createMode && _syncMode == true && !_recoveryMode) ...[
+                TextFormField(
+                  controller: _username,
+                  enabled: widget.vaultService != null && !_busy,
+                  autocorrect: false,
+                  enableSuggestions: false,
+                  keyboardType: TextInputType.emailAddress,
+                  textInputAction: TextInputAction.next,
+                  decoration: InputDecoration(
+                    labelText: 'Choose a username',
+                    hintText: 'e.g. imran_01',
+                    prefixIcon: const Icon(Icons.person_outline_rounded),
+                  ),
+                  validator: (value) {
+                    final username = value?.trim().toLowerCase() ?? '';
+                    if (!RegExp(r'^[a-z0-9][a-z0-9_.-]{2,31}$')
+                        .hasMatch(username)) {
+                      return 'Use 3–32 letters, numbers, dots, dashes, or underscores.';
+                    }
+                    return null;
+                  },
+                ),
+                const SizedBox(height: 12),
+                TextFormField(
+                  controller: _email,
+                  keyboardType: TextInputType.emailAddress,
+                  decoration: const InputDecoration(labelText: 'Account email', prefixIcon: Icon(Icons.email_outlined)),
+                  validator: (value) => value != null && value.contains('@') ? null : 'Enter a valid email address.',
+                ),
+                const SizedBox(height: 12),
+                TextFormField(
+                  controller: _accountPassword,
+                  obscureText: true,
+                  enableSuggestions: false,
+                  autocorrect: false,
+                  decoration: const InputDecoration(labelText: 'Account password', prefixIcon: Icon(Icons.lock_outline_rounded)),
+                  validator: (value) => value != null && value.length >= 8 ? null : 'Use at least 8 characters.',
+                ),
+                const SizedBox(height: 12),
+              ],
               TextFormField(
                 controller: _recoveryMode ? _recovery : _password,
                 enabled: widget.vaultService != null && !_busy,

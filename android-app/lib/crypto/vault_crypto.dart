@@ -1,7 +1,7 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
-import 'package:sodium/sodium_sumo.dart';
+import 'package:sodium_libs/sodium_libs_sumo.dart';
 import 'package:cryptography/cryptography.dart' as crypto;
 
 /// Audited libsodium adapter. It owns no persistent state and never logs data.

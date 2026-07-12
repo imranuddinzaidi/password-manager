@@ -2,6 +2,12 @@ import { resolve } from "node:path";
 import { defineConfig } from "vite";
 
 export default defineConfig(({ mode }) => ({
+  resolve: {
+    alias: {
+      "libsodium-wrappers-sumo": resolve(__dirname, "node_modules/libsodium-wrappers-sumo/dist/modules-sumo-esm/libsodium-wrappers.mjs"),
+      "libsodium-sumo": resolve(__dirname, "node_modules/libsodium-sumo/dist/modules-sumo-esm/libsodium-sumo.mjs")
+    }
+  },
   build: {
     outDir: mode === "test" ? "dist-tests" : "dist",
     emptyOutDir: mode !== "content",

@@ -167,6 +167,13 @@ final class GoogleDriveRestClient implements RemoteObjectStore {
     }
   }
 
+  /// Reads a named object from the private Drive app-data folder. Bootstrap
+  /// records contain only the authenticated encrypted-vault header.
+  Future<Uint8List?> downloadNamed(String name) async {
+    final fileId = await _findExisting(name);
+    return fileId == null ? null : download(fileId);
+  }
+
   Future<String?> _findExisting(String name) async {
     final escaped = name.replaceAll("'", "\\'");
     final response = await http.get(

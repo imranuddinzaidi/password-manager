@@ -56,9 +56,13 @@ final class LocalVaultService {
   /// the recovery material before it calls [commitSetup].
   Future<VaultSetup> prepareCreate({
     required String masterPassword,
+    String? username,
     required String vaultId,
   }) async {
     if (await hasVault()) throw StateError('A local vault already exists.');
+    final loginUsername = username == null || username.trim().isEmpty
+        ? null
+        : _normalizeLoginUsername(username);
     final salt = crypto.random(16);
     final vaultKey = crypto.sodium.secureRandom(32);
     final recovery = crypto.random(32);
@@ -78,11 +82,7 @@ final class LocalVaultService {
         plaintext: vaultBytes,
         nonce: passwordNonce,
         key: passwordKey,
-        aad: crypto.aad({
-          'formatVersion': 1,
-          'purpose': 'password-wrap',
-          'vaultId': vaultId,
-        }),
+        aad: crypto.aad(_passwordWrapAad(vaultId)),
       );
       final recoveryCipher = crypto.encrypt(
         plaintext: vaultBytes,
@@ -99,6 +99,8 @@ final class LocalVaultService {
         'format': 'xoovault',
         'version': 1,
         'vaultId': vaultId,
+        // A username identifies the optional sync profile. It is not an
+        // unlock credential; the master password remains the sole secret.
         'createdAt': now,
         'kdf': {
           'algorithm': 'argon2id',
@@ -120,6 +122,7 @@ final class LocalVaultService {
         },
         'encryption': 'xchacha20-poly1305',
       };
+      if (loginUsername != null) header['loginUsername'] = loginUsername;
       header['headerMac'] = _headerConfirmation(vaultKey, vaultId);
       return VaultSetup(
         header: header,
@@ -139,14 +142,28 @@ final class LocalVaultService {
     await store.writeHeader(setup.header);
   }
 
+  /// Installs an authenticated header fetched from a user's private sync
+  /// location before the master password is requested on a new device.
+  Future<void> installSyncedHeader(Map<String, Object?> header) async {
+    if (await hasVault()) throw StateError('A local vault already exists.');
+    if (header['format'] != 'xoovault' ||
+        header['version'] != 1 ||
+        header['vaultId'] is! String) {
+      throw StateError('Synced vault header is invalid.');
+    }
+    await store.writeHeader(header);
+  }
+
   /// Compatibility helper for non-UI callers. The UI must use the two-step
   /// setup flow above so recovery confirmation cannot be skipped.
   Future<VaultSetup> create({
     required String masterPassword,
+    String? username,
     required String vaultId,
   }) async {
     final setup = await prepareCreate(
       masterPassword: masterPassword,
+      username: username,
       vaultId: vaultId,
     );
     try {
@@ -182,11 +199,9 @@ final class LocalVaultService {
           ciphertext: _decode(wrap['ciphertext']! as String),
           nonce: _decode(wrap['nonce']! as String),
           key: key,
-          aad: crypto.aad({
-            'formatVersion': 1,
-            'purpose': 'password-wrap',
-            'vaultId': header['vaultId']! as String,
-          }),
+          aad: crypto.aad(
+            _passwordWrapAad(header['vaultId']! as String),
+          ),
         ),
       );
       try {
@@ -240,8 +255,9 @@ final class LocalVaultService {
     required String oldPassword,
     required String newPassword,
   }) async {
-    final vaultKey = await unlockWithPassword(oldPassword);
     final header = await store.readHeader();
+    if (header == null) throw StateError('No local vault exists.');
+    final vaultKey = await unlockWithPassword(oldPassword);
     try {
       final salt = crypto.random(16);
       final key = crypto.derivePasswordKey(password: newPassword, salt: salt);
@@ -251,11 +267,9 @@ final class LocalVaultService {
           plaintext: vaultKey.extractBytes(),
           nonce: nonce,
           key: key,
-          aad: crypto.aad({
-            'formatVersion': 1,
-            'purpose': 'password-wrap',
-            'vaultId': header!['vaultId']! as String,
-          }),
+          aad: crypto.aad(
+            _passwordWrapAad(header['vaultId']! as String),
+          ),
         );
         final kdf = Map<String, Object?>.from(header['kdf']! as Map)
           ..['salt'] = base64UrlEncode(salt).replaceAll('=', '');
@@ -635,6 +649,26 @@ final class LocalVaultService {
 
   Uint8List _decode(String value) =>
       Uint8List.fromList(base64Url.decode(base64Url.normalize(value)));
+
+  String _normalizeLoginUsername(String username) {
+    final normalized = username.trim().toLowerCase();
+    if (!RegExp(r'^[a-z0-9][a-z0-9_.-]{2,31}$').hasMatch(normalized)) {
+      throw ArgumentError(
+        'Username must be 3–32 characters: letters, numbers, dot, dash, or underscore.',
+      );
+    }
+    return normalized;
+  }
+
+  Map<String, Object> _passwordWrapAad(String vaultId) {
+    final aad = <String, Object>{
+      'formatVersion': 1,
+      'purpose': 'password-wrap',
+      'vaultId': vaultId,
+    };
+    return aad;
+  }
+
   String _headerConfirmation(SecureKey vaultKey, String vaultId) {
     final nonce = crypto.random(24);
     final cipher = crypto.encrypt(

@@ -38,5 +38,15 @@ echo "Phone emulator '$AVD_NAME' ($SERIAL) is ready."
 
 PROJECT_ROOT="$(cd "$(dirname "$0")" && pwd)"
 echo "Launching app on $SERIAL..."
+# sodium's Android build hook forces its compiler temp directory to D:/tmp.
+# Keep the hook's source directory on D: as well: it moves the built library
+# into this checkout and Windows cannot rename files across drives.
+mkdir -p /d/tmp
+# Dart's Windows temp-directory lookup needs a Windows path. Sodium converts
+# its compiler variables to D:/tmp internally, which is the same directory.
+export TEMP='D:\tmp'
+export TMP='D:\tmp'
+export TMPDIR='D:\tmp'
+
 cd "$PROJECT_ROOT"
 flutter run -d "$SERIAL"

@@ -1,4 +1,6 @@
 import 'package:sodium/sodium.dart';
+import 'package:google_sign_in/google_sign_in.dart';
+import 'dart:typed_data';
 
 import 'google_drive_provider.dart';
 import 'local_vault_service.dart';
@@ -14,6 +16,8 @@ final class DriveSyncCoordinator {
           : GoogleAuthController(serverClientId: serverClientId);
   final GoogleAuthController? _auth;
   GoogleDriveRestClient? _client;
+
+  GoogleSignInAccount? get account => _auth?.account;
 
   bool get isConfigured => _auth != null;
 
@@ -36,6 +40,27 @@ final class DriveSyncCoordinator {
   Future<void> disconnect() async {
     await _auth?.disconnect();
     _client = null;
+  }
+
+  Future<void> uploadBootstrap(String firebaseUid, Uint8List bytes) async {
+    final auth = _auth;
+    if (auth == null || auth.account == null) {
+      throw StateError('Google Drive is not connected.');
+    }
+    await (_client ??= GoogleDriveRestClient(auth)).upload(
+      'xoovault-bootstrap-$firebaseUid',
+      bytes,
+    );
+  }
+
+  Future<Uint8List?> downloadBootstrap(String firebaseUid) async {
+    final auth = _auth;
+    if (auth == null || auth.account == null) {
+      throw StateError('Google Drive is not connected.');
+    }
+    return (_client ??= GoogleDriveRestClient(auth)).downloadNamed(
+      'xoovault-bootstrap-$firebaseUid',
+    );
   }
 
   Future<SyncReport> sync({

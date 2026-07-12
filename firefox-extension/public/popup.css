@@ -7,7 +7,7 @@
 }
 
 * { box-sizing: border-box; }
-body { width: 420px; min-height: 520px; margin: 0; background: radial-gradient(circle at 92% 2%, #1c4e5b 0, transparent 33%), radial-gradient(circle at 5% 30%, #182b56 0, transparent 37%), #071522; }
+html, body { width: 420px; min-width: 420px; min-height: 520px; margin: 0; background: radial-gradient(circle at 92% 2%, #1c4e5b 0, transparent 33%), radial-gradient(circle at 5% 30%, #182b56 0, transparent 37%), #071522; }
 button, input, textarea, select { font: inherit; }
 button { min-width: 24px; min-height: 24px; border: 0; cursor: pointer; }
 button:disabled { cursor: not-allowed; opacity: .58; }
@@ -91,5 +91,4 @@ input[type="range"] { padding: 0; accent-color: #7ce6d1; }
 .skip-link { position: absolute; z-index: 10; top: -50px; left: 12px; padding: 8px; border-radius: 7px; color: #04131e; background: #8ee9d7; font-weight: 800; }
 .skip-link:focus { top: 8px; }
 
-@media (max-width: 430px) { body { width: 100vw; } .app-shell { padding: 14px; } }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; } }

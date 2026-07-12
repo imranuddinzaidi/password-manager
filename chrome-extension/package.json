@@ -16,6 +16,8 @@
     "vite": "8.1.4"
   },
   "dependencies": {
+    "firebase": "^12.16.0",
+    "libsodium-sumo": "0.8.2",
     "libsodium-wrappers-sumo": "0.8.2"
   }
 }

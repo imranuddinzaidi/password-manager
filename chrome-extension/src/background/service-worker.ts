@@ -29,7 +29,15 @@ async function runSync(): Promise<SyncReport> {
   }
 }
 /** Fire-and-forget: item mutations must not block on a network sync. */
-function autoSyncIfConnected(): void { void isDriveConnected().then((connected) => { if (connected) void runSync().catch(() => undefined); }); }
+function autoSyncIfConnected(): void {
+  void (async () => {
+    try {
+      if (await isDriveConnected()) await runSync();
+    } catch {
+      // Background sync failures are surfaced through syncStatus.
+    }
+  })();
+}
 
 function isExtensionSender(sender: chrome.runtime.MessageSender): boolean { return sender.id === chrome.runtime.id; }
 function record(value: unknown): Record<string, unknown> | null { return typeof value === "object" && value !== null && !Array.isArray(value) ? value as Record<string, unknown> : null; }
@@ -91,6 +99,12 @@ chrome.alarms.onAlarm.addListener((alarm) => { if (alarm.name === AUTO_LOCK_ALAR
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (!isExtensionSender(sender)) return;
   const input = record(message); if (!input || typeof input.type !== "string") return;
-  void handlePopup(input).then((result) => sendResponse({ ok: true, result })).catch((error: unknown) => sendResponse({ ok: false, error: error instanceof Error ? error.message : "Operation failed." }));
+  void (async () => {
+    try {
+      sendResponse({ ok: true, result: await handlePopup(input) });
+    } catch (error) {
+      sendResponse({ ok: false, error: error instanceof Error ? error.message : "Operation failed." });
+    }
+  })();
   return true;
 });

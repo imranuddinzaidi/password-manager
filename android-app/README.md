@@ -17,7 +17,7 @@ This Flutter Android application is the first-deliverable scaffold for XooVault,
 
 ## Phase 2 cryptography boundary
 
-The local vault adapter uses pinned `sodium` 4.0.2+1 (BSD-3-Clause/ISC), whose build-hook release bundles libsodium native assets for supported targets, for Argon2id, XChaCha20-Poly1305-IETF and CSPRNG. Pinned `cryptography` 2.9.0 (Apache-2.0) is used only for V1-required HKDF-SHA256 and SHA-256. It does not implement cryptographic primitives. `sqflite` stores only encrypted blobs when the persistence implementation is connected.
+The local vault adapter uses pinned `sodium` and `sodium_libs` 3.4.6 (BSD-3-Clause/ISC), which bundle the reviewed Android libsodium binaries for Argon2id, XChaCha20-Poly1305-IETF, and CSPRNG. Pinned `cryptography` 2.9.0 (Apache-2.0) is used only for V1-required HKDF-SHA256 and SHA-256. It does not implement cryptographic primitives. `sqflite` stores only encrypted blobs when the persistence implementation is connected.
 
 ## Build and test
 
@@ -30,23 +30,16 @@ flutter test
 flutter build apk --debug
 ```
 
-### Windows native-build prerequisite
+### Windows build note
 
-`sodium` 4 uses Dart build hooks to build libsodium native assets. The local
-Flutter test host build requires **Visual Studio Build Tools** with the
-**Desktop development with C++** workload, including `vswhere.exe`, MSVC,
-Windows SDK, and CMake. Android cross-builds on Windows also require Android
-NDK, a real Git Bash/MSYS2/Cygwin `bash.exe` on `PATH` (the Windows App alias
-is explicitly unsupported), and `make` on `PATH`. Accept Android SDK licenses
-before building. After satisfying these prerequisites, run `flutter clean` and
-the commands above. Do not replace sodium with a pure-Dart or weaker fallback
-when a prerequisite is absent.
+The pinned `sodium_libs` package supplies the Android native library, so an
+Android build does not compile libsodium from source. Flutter, the Android SDK,
+and JDK 17 are sufficient for the commands above.
 
 ## Security notes and limitations
 
 The cryptographic adapter, encrypted-record store boundary, and local setup and
-unlock UI are present, but real native execution cannot be completed in this
-environment until the Windows native-build prerequisite is installed. The UI
+unlock UI are present. The UI
 keeps item CRUD review-gated: it does not present, create, edit, copy, or
 export vault items yet. Full cross-client V1 vector validation, encrypted CRUD,
 Android Keystore integration, BiometricPrompt, WorkManager, file-picker
