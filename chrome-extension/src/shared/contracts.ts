@@ -41,7 +41,7 @@ export interface VaultService {
 }
 
 export interface VaultHeader {
-  format: "backend-free-vault";
+  format: "xoovault";
   version: 1;
   vaultId: string;
   createdAt: number;

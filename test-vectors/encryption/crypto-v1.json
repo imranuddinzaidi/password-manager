@@ -1,13 +1,48 @@
 {
   "vectorVersion": 1,
-  "algorithms": {"kdf": "argon2id-1.3", "aead": "xchacha20-poly1305-ietf", "contentHash": "sha256", "recoveryKdf": "hkdf-sha256"},
+  "algorithms": {
+    "kdf": "argon2id-1.3",
+    "aead": "xchacha20-poly1305-ietf",
+    "contentHash": "sha256",
+    "recoveryKdf": "hkdf-sha256"
+  },
   "vaultId": "11111111-1111-4111-8111-111111111111",
   "masterPasswordUtf8": "correct horse battery staple",
-  "argon2id": {"saltBase64url": "MDEyMzQ1Njc4OWFiY2RlZg", "memoryKiB": 65536, "iterations": 3, "parallelism": 1, "outputBytes": 32, "expectedWrappingKeyBase64url": "lMhvVBq9s9mqv-pZqgOWNUlIPpwLGnkzbna1TO5skX4"},
-  "recovery": {"keyBase64url": "ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj8", "hkdfInfoUtf8": "vaultbridge/v1/recovery-wrap", "expectedWrappingKeyBase64url": "h1QIKo8VEdcrejkzshY769exgSYOjB4aOEmr93d5MW0"},
+  "argon2id": {
+    "saltBase64url": "MDEyMzQ1Njc4OWFiY2RlZg",
+    "memoryKiB": 65536,
+    "iterations": 3,
+    "parallelism": 1,
+    "outputBytes": 32,
+    "expectedWrappingKeyBase64url": "lMhvVBq9s9mqv-pZqgOWNUlIPpwLGnkzbna1TO5skX4"
+  },
+  "recovery": {
+    "keyBase64url": "ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj8",
+    "hkdfInfoUtf8": "xoovault/v1/recovery-wrap",
+    "expectedWrappingKeyBase64url": "4-2IgvJUL4Nx5q_cHPSS0p-jT9EldpTc7kWaK8LJdXc"
+  },
   "vaultKeyBase64url": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
-  "passwordWrapper": {"nonceBase64url": "MDEyMzQ1Njc4OWFiY2RlZmdoaWprbG1u", "aadCanonicalUtf8": "{\"formatVersion\":1,\"purpose\":\"password-wrap\",\"vaultId\":\"11111111-1111-4111-8111-111111111111\"}", "expectedCiphertextBase64url": "UiSKgxwdIhtEYIQLZcBoGOqV28HQu3O6R-TqZ2KUP978hbS0Lnfkvft2WS9us4Fu"},
-  "recoveryWrapper": {"nonceBase64url": "YWJjZGVmZ2hpamtsbW5vcHFyc3R1dnd4", "aadCanonicalUtf8": "{\"formatVersion\":1,\"purpose\":\"recovery-wrap\",\"vaultId\":\"11111111-1111-4111-8111-111111111111\"}", "expectedCiphertextBase64url": "fBB7B2B0AIJOODmrgFsG0fvQNAmFvQC6Ggg2iHyX7dMwDX4HBTNPPq7qJbnZT4oV"},
-  "headerConfirmation": {"nonceBase64url": "WllYV1ZVVFNSUVBPTk1MS0pJSEdGRURD", "plaintextUtf8": "vaultbridge/header/v1", "aadUtf8": "header|11111111-1111-4111-8111-111111111111|1", "expectedHeaderMacBase64url": "WllYV1ZVVFNSUVBPTk1MS0pJSEdGRURDBLEUTzlpoUWYIK2owV3lNvfc5o9weZTKMzwqmRiWXtnw0ii1Uw"},
-  "item": {"fixture": "shared-core/test-fixtures/login-item.json", "nonceBase64url": "QUJDREVGR0hJSktMTU5PUFFSU1RVVldY", "aadCanonicalUtf8": "{\"deviceId\":\"33333333-3333-4333-8333-333333333333\",\"formatVersion\":1,\"itemId\":\"22222222-2222-4222-8222-222222222222\",\"itemType\":\"login\",\"operationType\":\"create\",\"revision\":1,\"vaultId\":\"11111111-1111-4111-8111-111111111111\"}", "expectedContentHashBase64url": "WeWHeR8VQSxwfMzJ4cK9oh-yK-h9K9MiT7C7tX1PVOU", "expectedCiphertextBase64url": "lSJcZgMkmsnhnanBgn8QLj0fGL7ZxDlpCSWMx7yEYKTSRCGsd_iPQYXAvd331121cRiNwtswTERf8saf-37izrBzsJLvq4gTN_HC6BsTcTl08Rso9Kdbumlh-JnoJXjDvEy6SXJFRMCuDX4kPHwNP2KBEd9m1bhYIVUA9iGXdqlZ9jfY2ByVuBM4CrtEPC8uXe_1v5I_H1OTPvPtJJpNrq-BjeZpzahcAbRS8nbZkseH7318SBCB1f04OTzQEVebxRQJekBrI_F0ffrwJnMtXPNBikVkcnMneXZh2ej9VFq1lfYsChIz7bgbAz2icersJr9S6FRwJeiEHE6x2jN9JI3i9aalmq3kRcS5v8vComXszr2QdSLGowbdbfJVd2Stea57zua_qhxb1GPBnku2KIyCoQcD8F21lLd8VNeB5rc5QnrXZQXmVGd-rs82xVcsjV6BNnSA-QpeoCxITwRJX4pOVaplsISIja82GpIMo6one5VwejMPAAbZXGodHl3Aid6rpFILSFKnz3QVak8z4_VuuNPFLQSKr2oBcShADn0JcmbuKE61bf10DEQbwQxUqCs"}
+  "passwordWrapper": {
+    "nonceBase64url": "MDEyMzQ1Njc4OWFiY2RlZmdoaWprbG1u",
+    "aadCanonicalUtf8": "{\"formatVersion\":1,\"purpose\":\"password-wrap\",\"vaultId\":\"11111111-1111-4111-8111-111111111111\"}",
+    "expectedCiphertextBase64url": "UiSKgxwdIhtEYIQLZcBoGOqV28HQu3O6R-TqZ2KUP978hbS0Lnfkvft2WS9us4Fu"
+  },
+  "recoveryWrapper": {
+    "nonceBase64url": "YWJjZGVmZ2hpamtsbW5vcHFyc3R1dnd4",
+    "aadCanonicalUtf8": "{\"formatVersion\":1,\"purpose\":\"recovery-wrap\",\"vaultId\":\"11111111-1111-4111-8111-111111111111\"}",
+    "expectedCiphertextBase64url": "E7dzuDtceKPIgstty1QUUASTxMixldoNSTDCM0xLeYaGgl6Hgg49b2lQHc46PNf-"
+  },
+  "headerConfirmation": {
+    "nonceBase64url": "WllYV1ZVVFNSUVBPTk1MS0pJSEdGRURD",
+    "plaintextUtf8": "xoovault/header/v1",
+    "aadUtf8": "header|11111111-1111-4111-8111-111111111111|1",
+    "expectedHeaderMacBase64url": "WllYV1ZVVFNSUVBPTk1MS0pJSEdGRURDCr8OVSx-v1jTL63mzV32feSfu14TDFy6Z-WtmtLyb4r1KA"
+  },
+  "item": {
+    "fixture": "shared-core/test-fixtures/login-item.json",
+    "nonceBase64url": "QUJDREVGR0hJSktMTU5PUFFSU1RVVldY",
+    "aadCanonicalUtf8": "{\"deviceId\":\"33333333-3333-4333-8333-333333333333\",\"formatVersion\":1,\"itemId\":\"22222222-2222-4222-8222-222222222222\",\"itemType\":\"login\",\"operationType\":\"create\",\"revision\":1,\"vaultId\":\"11111111-1111-4111-8111-111111111111\"}",
+    "expectedContentHashBase64url": "WeWHeR8VQSxwfMzJ4cK9oh-yK-h9K9MiT7C7tX1PVOU",
+    "expectedCiphertextBase64url": "lSJcZgMkmsnhnanBgn8QLj0fGL7ZxDlpCSWMx7yEYKTSRCGsd_iPQYXAvd331121cRiNwtswTERf8saf-37izrBzsJLvq4gTN_HC6BsTcTl08Rso9Kdbumlh-JnoJXjDvEy6SXJFRMCuDX4kPHwNP2KBEd9m1bhYIVUA9iGXdqlZ9jfY2ByVuBM4CrtEPC8uXe_1v5I_H1OTPvPtJJpNrq-BjeZpzahcAbRS8nbZkseH7318SBCB1f04OTzQEVebxRQJekBrI_F0ffrwJnMtXPNBikVkcnMneXZh2ej9VFq1lfYsChIz7bgbAz2icersJr9S6FRwJeiEHE6x2jN9JI3i9aalmq3kRcS5v8vComXszr2QdSLGowbdbfJVd2Stea57zua_qhxb1GPBnku2KIyCoQcD8F21lLd8VNeB5rc5QnrXZQXmVGd-rs82xVcsjV6BNnSA-QpeoCxITwRJX4pOVaplsISIja82GpIMo6one5VwejMPAAbZXGodHl3Aid6rpFILSFKnz3QVak8z4_VuuNPFLQSKr2oBcShADn0JcmbuKE61bf10DEQbwQxUqCs"
+  }
 }

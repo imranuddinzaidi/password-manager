@@ -1,9 +1,9 @@
 {
-  "name": "backend-free-password-manager-chrome",
+  "name": "xoovault-chrome-extension",
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Experimental Manifest V3 client for the backend-free password manager.",
+  "description": "Experimental Manifest V3 client for XooVault, a backend-free password manager.",
   "scripts": {
     "clean": "node ./scripts/clean.mjs",
     "typecheck": "tsc --noEmit",

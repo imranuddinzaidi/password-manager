@@ -6,7 +6,7 @@ export interface NonSensitiveSettings {
   googleOAuthClientId: string;
 }
 
-const defaults: NonSensitiveSettings = { autoLockMinutes: 5, clipboardClearSeconds: 30, googleOAuthClientId: "" };
+const defaults: NonSensitiveSettings = { autoLockMinutes: 5, clipboardClearSeconds: 30, googleOAuthClientId: "209691378062-qh9kk77lu2n9qcpk1uc35egd5oleortn.apps.googleusercontent.com" };
 
 export async function getSettings(): Promise<NonSensitiveSettings> {
   const result = await browser.storage.local.get(SETTINGS_KEY);

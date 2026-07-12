@@ -3,7 +3,7 @@ import sodium from "libsodium-wrappers-sumo";
 export interface KdfParameters { algorithm: "argon2id"; salt: string; memoryKiB: number; iterations: number; parallelism: 1; outputBytes: 32; }
 export interface KeyWrapper { algorithm: "xchacha20-poly1305"; nonce: string; ciphertext: string; }
 export interface VaultHeader {
-  format: "backend-free-vault"; version: 1; vaultId: string; createdAt: number; kdf: KdfParameters;
+  format: "xoovault"; version: 1; vaultId: string; createdAt: number; kdf: KdfParameters;
   passwordWrappedVaultKey: KeyWrapper; recoveryWrappedVaultKey: KeyWrapper;
   encryption: "xchacha20-poly1305"; migration: null; headerMac: string;
 }
@@ -25,7 +25,7 @@ export async function derivePasswordKey(password: string, kdf: KdfParameters): P
 
 export async function deriveRecoveryKey(recoveryKey: Uint8Array, vaultId: string): Promise<Uint8Array> {
   const material = await crypto.subtle.importKey("raw", recoveryKey, "HKDF", false, ["deriveBits"]);
-  const bits = await crypto.subtle.deriveBits({ name: "HKDF", hash: "SHA-256", salt: utf8(vaultId), info: utf8("vaultbridge/v1/recovery-wrap") }, material, 256);
+  const bits = await crypto.subtle.deriveBits({ name: "HKDF", hash: "SHA-256", salt: utf8(vaultId), info: utf8("xoovault/v1/recovery-wrap") }, material, 256);
   return new Uint8Array(bits);
 }
 
@@ -57,7 +57,7 @@ export async function createHeader(masterPassword: string): Promise<{ header: Va
   const passwordKey = await derivePasswordKey(masterPassword, kdf);
   const recoveryWrapKey = await deriveRecoveryKey(recoveryKey, vaultId);
   const headerWithoutMac = {
-    format: "backend-free-vault" as const, version: 1 as const, vaultId, createdAt: Date.now(), kdf,
+    format: "xoovault" as const, version: 1 as const, vaultId, createdAt: Date.now(), kdf,
     passwordWrappedVaultKey: await encrypt(passwordKey, vaultKey, wrapperAad("password-wrap", vaultId)),
     recoveryWrappedVaultKey: await encrypt(recoveryWrapKey, vaultKey, wrapperAad("recovery-wrap", vaultId)),
     encryption: "xchacha20-poly1305" as const, migration: null
@@ -85,14 +85,14 @@ export function itemAad(meta: { vaultId: string; itemId: string; itemType: strin
 
 function wrapperAad(purpose: "password-wrap" | "recovery-wrap", vaultId: string): string { return canonicalJson({ formatVersion: 1, purpose, vaultId }); }
 async function createHeaderMac(vaultKey: Uint8Array, vaultId: string): Promise<string> {
-  const wrapped = await encrypt(vaultKey, utf8("vaultbridge/header/v1"), `header|${vaultId}|1`);
+  const wrapped = await encrypt(vaultKey, utf8("xoovault/header/v1"), `header|${vaultId}|1`);
   const packed = new Uint8Array(fromBase64Url(wrapped.nonce).length + fromBase64Url(wrapped.ciphertext).length);
   packed.set(fromBase64Url(wrapped.nonce)); packed.set(fromBase64Url(wrapped.ciphertext), 24); return base64Url(packed);
 }
 async function verifyHeader(header: VaultHeader, vaultKey: Uint8Array): Promise<void> {
   const packed = fromBase64Url(header.headerMac); if (packed.length < 24 + 16) throw new Error("Vault header authentication failed.");
   const plaintext = await decrypt(vaultKey, { algorithm: "xchacha20-poly1305", nonce: base64Url(packed.slice(0, 24)), ciphertext: base64Url(packed.slice(24)) }, `header|${header.vaultId}|1`);
-  if (new TextDecoder().decode(plaintext) !== "vaultbridge/header/v1") throw new Error("Vault header authentication failed.");
+  if (new TextDecoder().decode(plaintext) !== "xoovault/header/v1") throw new Error("Vault header authentication failed.");
 }
 function serialize(value: unknown): string {
   if (value === null) return "null";

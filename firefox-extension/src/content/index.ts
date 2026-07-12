@@ -14,7 +14,7 @@ browser.runtime.onMessage.addListener((message: unknown) => {
   if (!isPrepareAutofill(message)) return;
   // No field discovery or secret transfer yet. This visible event is deliberately
   // harmless until shared vault, selection, and verified-domain implementations land.
-  window.dispatchEvent(new CustomEvent("backend-free-vault:autofill-ready"));
+  window.dispatchEvent(new CustomEvent("xoovault:autofill-ready"));
 });
 
 function isPrepareAutofill(value: unknown): value is { type: "PREPARE_AUTOFILL" } {

@@ -826,7 +826,7 @@ Conceptual structure:
 
 ```json
 {
-  "format": "backend-free-vault",
+  "format": "xoovault",
   "version": 1,
   "vaultId": "uuid",
   "createdAt": 0,

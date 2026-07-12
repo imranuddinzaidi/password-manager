@@ -2,6 +2,7 @@ import { base64Url, canonicalJson, createHeader, decrypt, encrypt, fromBase64Url
 import type { EncryptedItemEnvelope, ItemType } from "../shared/schema-contract.js";
 import { VaultStore } from "../storage/vault-store.js";
 import { previewCsv, type ImportPreview } from "./csv-import.js";
+import { FirefoxSyncEngine, type SyncProvider, type SyncResult } from "./sync-service.js";
 
 export type ItemInput = LoginInput | NoteInput;
 export interface LoginInput { type: "login"; title: string; username: string; password: string; urls: string[]; notes?: string; tags?: string[]; favorite?: boolean; }
@@ -9,7 +10,7 @@ export interface NoteInput { type: "secure-note"; title: string; content: string
 interface ItemFields { id: string; title: string; tags: string[]; favorite: boolean; createdAt: number; updatedAt: number; revision: number; parentRevisionHash: string | null; lastWriterDeviceId: string; }
 export type VaultItem = (ItemFields & { type: "login"; username: string; password: string; urls: string[]; notes: string }) | (ItemFields & { type: "secure-note"; content: string; format: "plain" | "markdown" });
 export interface VaultSummary { id: string; type: "login" | "secure-note"; title: string; username?: string; urls?: string[]; tags: string[]; favorite: boolean; updatedAt: number; }
-export interface EncryptedBackup { format: "vaultbridge-backup"; version: 1; header: VaultHeader; items: EncryptedItemEnvelope[]; tombstones: EncryptedItemEnvelope[]; manifest: { formatVersion: 1; vaultId: string; generation: number; }; integrity: string; }
+export interface EncryptedBackup { format: "xoovault-backup"; version: 1; header: VaultHeader; items: EncryptedItemEnvelope[]; tombstones: EncryptedItemEnvelope[]; manifest: { formatVersion: 1; vaultId: string; generation: number; }; integrity: string; }
 
 export class FirefoxVaultService {
   private readonly storePromise = VaultStore.open();
@@ -26,19 +27,19 @@ export class FirefoxVaultService {
     const store = await this.storePromise;
     if (await store.getHeader()) throw new Error("A vault already exists in this browser profile.");
     await store.putHeader(header);
-    this.header = header; this.vaultKey = vaultKey; this.deviceId = randomUuid(); this.unlockedAt = Date.now();
+    this.header = header; this.vaultKey = vaultKey; this.deviceId = await store.ensureDeviceId(randomUuid); this.unlockedAt = Date.now();
     return base64Url(recoveryKey);
   }
   async unlock(masterPassword: string): Promise<void> {
     const header = await this.requireHeader();
     this.vaultKey = await unlockWithPassword(header, masterPassword);
-    this.header = header; this.deviceId ||= randomUuid(); this.unlockedAt = Date.now();
+    this.header = header; this.deviceId = await (await this.storePromise).ensureDeviceId(randomUuid); this.unlockedAt = Date.now();
     await this.loadIndex();
   }
   async recover(recoveryKey: string): Promise<void> {
     const header = await this.requireHeader();
     this.vaultKey = await unlockWithRecoveryKey(header, fromBase64Url(recoveryKey));
-    this.header = header; this.deviceId ||= randomUuid(); this.unlockedAt = Date.now();
+    this.header = header; this.deviceId = await (await this.storePromise).ensureDeviceId(randomUuid); this.unlockedAt = Date.now();
     await this.loadIndex();
   }
   lock(): void { this.vaultKey?.fill(0); this.vaultKey = undefined; this.header = undefined; this.items.clear(); this.deleted.clear(); this.unlockedAt = 0; }
@@ -62,7 +63,7 @@ export class FirefoxVaultService {
     const current = this.requireItem(id); const parentRevisionHash = await this.hashItem(current); const revision = current.revision + 1;
     const tombstone = { itemId: id, revision, parentRevisionHash, operationId: randomUuid(), deviceId: this.deviceId, deviceCounter: revision, deletedAt: Date.now() };
     const envelope = await this.encryptEnvelope(id, "tombstone", revision, "delete", tombstone);
-    await (await this.storePromise).putEnvelope(envelope); this.items.delete(id); this.deleted.set(id, { revision, envelope });
+    await (await this.storePromise).putEnvelope(envelope); await (await this.syncEngine()).queue(envelope); this.items.delete(id); this.deleted.set(id, { revision, envelope });
   }
   async restore(id: string): Promise<VaultItem> {
     const deleted = this.deleted.get(id); if (!deleted) throw new Error("Deleted item is unavailable for restore.");
@@ -79,12 +80,12 @@ export class FirefoxVaultService {
   tags(): string[] { this.requireKey(); return [...new Set([...this.items.values()].flatMap((item) => item.tags))].sort(); }
   async exportEncryptedBackup(): Promise<EncryptedBackup> {
     const header = await this.requireHeader(); const items = await (await this.storePromise).listItems(); const tombstones = await (await this.storePromise).listTombstones();
-    const base = { format: "vaultbridge-backup" as const, version: 1 as const, header, items, tombstones, manifest: { formatVersion: 1 as const, vaultId: header.vaultId, generation: Date.now() } };
+    const base = { format: "xoovault-backup" as const, version: 1 as const, header, items, tombstones, manifest: { formatVersion: 1 as const, vaultId: header.vaultId, generation: Date.now() } };
     return { ...base, integrity: sha256(utf8(canonicalJson(base))) };
   }
   async restoreEncryptedBackup(backup: EncryptedBackup, confirmed: boolean): Promise<void> {
     if (!confirmed) throw new Error("Restore requires explicit confirmation.");
-    if (backup.format !== "vaultbridge-backup" || backup.version !== 1 || backup.header.version !== 1) throw new Error("Unsupported backup version.");
+    if (backup.format !== "xoovault-backup" || backup.version !== 1 || backup.header.version !== 1) throw new Error("Unsupported backup version.");
     const { integrity, ...base } = backup; if (sha256(utf8(canonicalJson(base))) !== integrity) throw new Error("Backup integrity validation failed.");
     // Preserve the current local copy until validation succeeds; replacement is intentionally not automatic in this phase.
     throw new Error("Validated backup restore requires a local safety snapshot implementation and is not yet enabled.");
@@ -102,12 +103,19 @@ export class FirefoxVaultService {
     for (const rowIndex of selectedRows) { const item = preview.rows[rowIndex]; if (!item) continue; const sourceLine = rowIndex + 2; if (duplicateAction === "skip" && preview.duplicates.includes(sourceLine)) continue; await this.add(item); count++; }
     return count;
   }
+  /** The caller must explicitly supply an authorized direct provider. Without
+   * one this is intentionally a safe, Drive-disabled no-op. */
+  async synchronize(provider?: SyncProvider): Promise<SyncResult> {
+    const result = await (await this.syncEngine()).synchronize(provider);
+    if (result.applied) await this.loadIndex();
+    return result;
+  }
   private makeItem(input: ItemInput): VaultItem {
     this.requireKey(); const now = Date.now(); const common = { id: randomUuid(), title: validTitle(input.title), tags: cleanTags(input.tags), favorite: input.favorite === true, createdAt: now, updatedAt: now, revision: 1, parentRevisionHash: null, lastWriterDeviceId: this.deviceId };
     if (input.type === "login") return { ...common, type: "login", username: input.username, password: input.password, urls: cleanUrls(input.urls), notes: input.notes ?? "" };
     return { ...common, type: "secure-note", content: input.content, format: input.format ?? "plain" };
   }
-  private async write(item: VaultItem, operationType: "create" | "update" | "restore"): Promise<VaultItem> { const envelope = await this.encryptEnvelope(item.id, item.type, item.revision, operationType, item); await (await this.storePromise).putEnvelope(envelope); this.items.set(item.id, item); return item; }
+  private async write(item: VaultItem, operationType: "create" | "update" | "restore"): Promise<VaultItem> { const envelope = await this.encryptEnvelope(item.id, item.type, item.revision, operationType, item); await (await this.storePromise).putEnvelope(envelope); await (await this.syncEngine()).queue(envelope); this.items.set(item.id, item); return item; }
   private async encryptEnvelope(itemId: string, itemType: ItemType, revision: number, operationType: "create" | "update" | "delete" | "restore", content: unknown): Promise<EncryptedItemEnvelope> {
     const key = this.requireKey(); const header = await this.requireHeader(); const updatedAt = Date.now(); const meta = { vaultId: header.vaultId, itemId, itemType, revision, deviceId: this.deviceId, operationType };
     const wrapped = await encrypt(key, utf8(canonicalJson(content)), itemAad(meta));
@@ -116,6 +124,7 @@ export class FirefoxVaultService {
   private async loadIndex(): Promise<void> { this.items.clear(); this.deleted.clear(); const store = await this.storePromise; for (const envelope of await store.listItems()) this.items.set(envelope.itemId, await this.decryptItem(envelope)); for (const envelope of await store.listTombstones()) { const value = await this.decryptEnvelope(envelope); this.deleted.set(envelope.itemId, { revision: envelope.revision, envelope }); this.items.delete((value as { itemId: string }).itemId); } }
   private async decryptItem(envelope: EncryptedItemEnvelope): Promise<VaultItem> { const item = await this.decryptEnvelope(envelope) as VaultItem; if (!item || (item.type !== "login" && item.type !== "secure-note")) throw new Error("Invalid decrypted item schema."); return item; }
   private async decryptEnvelope(envelope: EncryptedItemEnvelope): Promise<unknown> { const plaintext = await decrypt(this.requireKey(), { algorithm: "xchacha20-poly1305", nonce: envelope.nonce, ciphertext: envelope.ciphertext }, itemAad(envelope)); if (sha256(plaintext) !== envelope.contentHash) throw new Error("Encrypted item hash mismatch."); return JSON.parse(new TextDecoder().decode(plaintext)); }
+  private async syncEngine(): Promise<FirefoxSyncEngine> { const header = await this.requireHeader(); const store = await this.storePromise; if (!this.deviceId) this.deviceId = await store.ensureDeviceId(randomUuid); return new FirefoxSyncEngine(store, header.vaultId, this.deviceId, async (envelope) => { try { const content = await this.decryptEnvelope(envelope); return envelope.itemType === "tombstone" ? typeof content === "object" && content !== null && (content as { itemId?: unknown }).itemId === envelope.itemId : !!content && typeof content === "object" && (content as { id?: unknown }).id === envelope.itemId; } catch { return false; } }); }
   private async hashItem(item: VaultItem): Promise<string> { return sha256(utf8(canonicalJson(item))); }
   private requireItem(id: string): VaultItem { const item = this.items.get(id); if (!item) throw new Error("Vault item not found."); return item; }
   private requireKey(): Uint8Array { if (!this.vaultKey) throw new Error("Vault is locked."); return this.vaultKey; }

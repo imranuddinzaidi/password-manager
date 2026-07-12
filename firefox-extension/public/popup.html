@@ -3,25 +3,35 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Backend-Free Vault</title>
+    <meta name="description" content="A local-first encrypted vault for Firefox. Experimental and not security reviewed." />
+    <title>XooVault — Secure vault</title>
     <link rel="stylesheet" href="popup.css" />
   </head>
   <body>
-    <main>
-      <header>
-        <h1>Backend-Free Vault</h1>
-        <p class="warning" role="alert">Experimental: do not store important credentials. No independent security review has occurred.</p>
+    <a class="skip-link" href="#view">Skip to vault content</a>
+    <main class="app-shell">
+      <header class="app-header">
+        <div class="brand-lockup">
+          <span class="brand-mark" aria-hidden="true">X</span>
+          <div>
+            <p class="eyebrow">LOCAL-FIRST VAULT</p>
+            <h1>XooVault</h1>
+          </div>
+        </div>
+        <button id="lock-vault" class="icon-button" type="button" aria-label="Lock vault" title="Lock vault" hidden>⌁</button>
       </header>
-      <nav aria-label="Vault navigation">
-        <button data-view="items" class="active">All items</button>
-        <button data-view="logins">Logins</button>
-        <button data-view="notes">Secure notes</button>
-        <button data-view="favorites">Favorites</button>
-        <button data-view="generator">Generator</button>
-        <button data-view="settings">Settings</button>
-        <button data-view="tests">Tests</button>
+      <p class="experimental-notice" role="note"><strong>Experimental software.</strong> Do not store important credentials. This vault has not had an independent security review.</p>
+      <nav class="view-nav" aria-label="Vault navigation">
+        <button type="button" data-view="items" aria-current="page">Vault</button>
+        <button type="button" data-view="logins">Logins</button>
+        <button type="button" data-view="notes">Notes</button>
+        <button type="button" data-view="favorites">Favorites</button>
+        <button type="button" data-view="generator">Generator</button>
+        <button type="button" data-view="transfer">Transfer</button>
+        <button type="button" data-view="settings">Settings</button>
       </nav>
-      <section id="view" aria-live="polite"></section>
+      <p id="live-status" class="visually-hidden" aria-live="polite" aria-atomic="true"></p>
+      <section id="view" class="view-panel" aria-live="polite" aria-busy="true" tabindex="-1"></section>
     </main>
     <script type="module" src="popup/index.js"></script>
   </body>

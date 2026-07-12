@@ -1,6 +1,6 @@
-# Vaultbridge (experimental)
+# XooVault (experimental)
 
-Vaultbridge is a local-first, end-to-end encrypted password manager for Android, Chrome, and Firefox. It has no developer-operated backend: devices retain an encrypted local vault and may directly sync encrypted objects with the user's Google Drive.
+XooVault is a local-first, end-to-end encrypted password manager for Android, Chrome, and Firefox. It has no developer-operated backend: devices retain an encrypted local vault and may directly sync encrypted objects with the user's Google Drive.
 
 > **Security warning:** this is an experimental bootstrap implementation, not a production-ready password manager. Do not store important credentials in it. Independent cryptographic, Android, browser-extension, and penetration reviews are required before any release.
 
@@ -23,6 +23,10 @@ Run the shared vector check with `node scripts/verify-test-vectors.mjs`. Platfor
 ## Current limitations
 
 The repository intentionally stops at the reviewed first-deliverable boundary: platform skeletons, specs, schemas, fixtures, and tests. Local encrypted-vault behavior, import/export execution, OAuth, Drive probe/sync, and autofill integration remain future milestones. See [docs/known-limitations.md](docs/known-limitations.md) and [docs/roadmap.md](docs/roadmap.md).
+
+## Design
+
+The shared interaction, safety, and accessibility standards are in [docs/design-system.md](docs/design-system.md). Platform clients implement the same locked, empty, error, and sync-disabled states while retaining their platform conventions.
 
 ## Contributing
 

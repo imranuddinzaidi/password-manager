@@ -37,7 +37,7 @@ Open `chrome://extensions`, enable Developer mode, select **Load unpacked**, and
 
 ## Shared V1 integration
 
-The code follows `shared-spec` V1 envelope/AAD fields and the V1 crypto vector. The header integrity encoding is `base64url(nonce24 || XChaCha ciphertext+tag)` of UTF-8 `vaultbridge/header/v1`, with AAD `header|<vaultId>|1`. `src/shared/schema-adapter.ts` remains a fail-closed structural boundary pending direct generated schema-validator integration.
+The code follows `shared-spec` V1 envelope/AAD fields and the V1 crypto vector. The header integrity encoding is `base64url(nonce24 || XChaCha ciphertext+tag)` of UTF-8 `xoovault/header/v1`, with AAD `header|<vaultId>|1`. `src/shared/schema-adapter.ts` remains a fail-closed structural boundary pending direct generated schema-validator integration.
 
 ## Commands
 

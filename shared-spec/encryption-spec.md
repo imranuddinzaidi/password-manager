@@ -6,7 +6,7 @@ Use an audited Argon2id implementation and an audited XChaCha20-Poly1305 impleme
 
 ## Key hierarchy
 
-`masterPassword` (NFC UTF-8) + header salt -> Argon2id -> 32-byte password wrapping key -> decrypts password-wrapped random vault key. A 32-byte recovery key independently derives a recovery wrapping key with HKDF-SHA-256 salt `vaultId` and info `vaultbridge/v1/recovery-wrap`, then decrypts the recovery wrapper. The random vault key encrypts item/tombstone/operation payloads and authenticates the header.
+`masterPassword` (NFC UTF-8) + header salt -> Argon2id -> 32-byte password wrapping key -> decrypts password-wrapped random vault key. A 32-byte recovery key independently derives a recovery wrapping key with HKDF-SHA-256 salt `vaultId` and info `xoovault/v1/recovery-wrap`, then decrypts the recovery wrapper. The random vault key encrypts item/tombstone/operation payloads and authenticates the header.
 
 Argon2id parameters are stored in the header. V1 interoperability baseline: memory 65536 KiB, iterations 3, parallelism 1, salt at least 16 bytes, output 32 bytes. Clients benchmark supported hardware and may only increase parameters through a migration. Changing a master password rewraps the existing vault key; it never re-encrypts all items.
 

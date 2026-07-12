@@ -1,12 +1,40 @@
 import { firefoxAdapter } from "../platform/firefox-adapter.js";
 import { isSafeExactHostMatch, parseContentMessage, parseHttpOrigin, parsePopupMessage } from "../security/messaging.js";
 import { generatePassword } from "../services/generator.js";
+import { GoogleDriveAppDataStore, isPublicOAuthConfig } from "../services/google-drive.js";
 import { FirefoxVaultService, type ItemInput } from "../services/vault-service.js";
 import { getSettings, setAutoLockMinutes, setGoogleOAuthClientId } from "../storage/settings-store.js";
 import { runSelfChecks } from "../tests/self-checks.js";
 
 const vault = new FirefoxVaultService();
 let lockTimer: ReturnType<typeof setTimeout> | undefined;
+let syncStatus: "idle" | "syncing" | "error" = "idle";
+let lastSyncError: string | null = null;
+let driveStore: GoogleDriveAppDataStore | undefined;
+let driveStoreClientId: string | undefined;
+
+async function getDriveStore(): Promise<GoogleDriveAppDataStore> {
+  const settings = await getSettings();
+  if (!isPublicOAuthConfig({ clientId: settings.googleOAuthClientId })) throw new Error("Set a Google OAuth client ID in Settings before connecting Drive.");
+  if (!driveStore || driveStoreClientId !== settings.googleOAuthClientId) { driveStore = new GoogleDriveAppDataStore({ clientId: settings.googleOAuthClientId }); driveStoreClientId = settings.googleOAuthClientId; }
+  return driveStore;
+}
+async function isDriveConnected(): Promise<boolean> { const result = await browser.storage.local.get("driveConnected"); return result.driveConnected === true; }
+async function setDriveConnected(value: boolean): Promise<void> { await browser.storage.local.set({ driveConnected: value }); }
+async function runSync(): Promise<void> {
+  syncStatus = "syncing";
+  try {
+    const store = await getDriveStore();
+    await vault.synchronize(store);
+    syncStatus = "idle"; lastSyncError = null;
+    await browser.storage.local.set({ driveLastSyncedAt: Date.now() });
+  } catch (error) {
+    syncStatus = "error"; lastSyncError = error instanceof Error ? error.message : "Sync failed.";
+    throw error;
+  }
+}
+/** Fire-and-forget: item mutations must not block on a network sync. */
+function autoSyncIfConnected(): void { void isDriveConnected().then((connected) => { if (connected) void runSync().catch(() => undefined); }); }
 
 browser.runtime.onMessage.addListener((message, sender) => handleMessage(message, sender));
 
@@ -30,8 +58,11 @@ async function handlePopupMessage(message: unknown): Promise<unknown> {
   const parsed = parsePopupMessage(message);
   if (!parsed) throw new Error("Rejected malformed extension message.");
   switch (parsed.type) {
-    case "GET_STATUS":
-      return { unlocked: vault.isUnlocked(), hasVault: await vault.hasVault(), sync: "needs-authorization", settings: await getSettings() };
+    case "GET_STATUS": {
+      const driveConnected = await isDriveConnected();
+      const stored = await browser.storage.local.get("driveLastSyncedAt");
+      return { unlocked: vault.isUnlocked(), hasVault: await vault.hasVault(), driveConnected, syncStatus, lastSyncedAt: typeof stored.driveLastSyncedAt === "number" ? stored.driveLastSyncedAt : null, lastSyncError, settings: await getSettings() };
+    }
     case "CREATE_VAULT": {
       const recoveryKey = await vault.createVault(parsed.masterPassword); await armLock(); return { recoveryKey };
     }
@@ -41,9 +72,27 @@ async function handlePopupMessage(message: unknown): Promise<unknown> {
       vault.lock(); if (lockTimer) clearTimeout(lockTimer);
       return { locked: true };
     case "LIST_ITEMS": return vault.list(parsed.filter === "favorites" ? { favorite: true } : parsed.filter ? { type: parsed.filter } : undefined);
-    case "CREATE_ITEM": return vault.add(validateItemInput(parsed.item));
-    case "DELETE_ITEM": await vault.delete(parsed.itemId); return { deleted: true };
+    case "GET_ITEM": return vault.get(parsed.itemId);
+    case "CREATE_ITEM": { const item = await vault.add(validateItemInput(parsed.item)); autoSyncIfConnected(); return item; }
+    case "UPDATE_ITEM": { const item = await vault.update(parsed.itemId, validateItemInput(parsed.item)); autoSyncIfConnected(); return item; }
+    case "DELETE_ITEM": await vault.delete(parsed.itemId); autoSyncIfConnected(); return { deleted: true };
+    case "CONNECT_DRIVE": {
+      const store = await getDriveStore();
+      await store.authorize();
+      await setDriveConnected(true);
+      try { await runSync(); } catch { /* connecting is optional and already succeeded; sync errors surface via status */ }
+      return { connected: true };
+    }
+    case "SYNC_NOW": {
+      if (!(await isDriveConnected())) throw new Error("Connect Google Drive before syncing.");
+      await runSync();
+      return { synced: true };
+    }
     case "GENERATE_PASSWORD": return { password: generatePassword(parsed.length) };
+    case "PREVIEW_CSV_IMPORT": return vault.previewCsv(parsed.csv);
+    case "IMPORT_CSV": return { imported: await vault.importCsv(parsed.csv, parsed.selectedRows, parsed.duplicateAction) };
+    case "EXPORT_ENCRYPTED_BACKUP": return vault.exportEncryptedBackup();
+    case "EXPORT_PLAINTEXT": return { content: await vault.plaintextExport(parsed.kind, parsed.confirmed), kind: parsed.kind };
     case "AUTOFILL_SELECTED": {
       const target = (await browser.tabs.get(parsed.tabId)).url; if (!target) throw new Error("Unable to determine the selected tab origin.");
       const item = vault.get(parsed.itemId); if (item.type !== "login" || !item.urls.some((savedUrl) => isSafeExactHostMatch(savedUrl, target))) throw new Error("The selected credential does not exactly match this HTTPS host.");

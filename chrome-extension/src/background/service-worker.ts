@@ -4,10 +4,32 @@ import { loadSettings } from "../services/settings.js";
 import { LocalVaultService } from "../services/vault-service.js";
 import { asLoginInput, exportCsv, previewCsv } from "../services/csv.js";
 import { generatePassphrase, generatePassword } from "../services/generator.js";
+import { GoogleDriveProvider } from "../services/google-drive-provider.js";
+import type { SyncReport } from "../services/sync-engine.js";
 
 const vault = new LocalVaultService();
+const driveProvider = new GoogleDriveProvider({ clientId: chrome.runtime.getManifest().oauth2?.client_id ?? null });
 const AUTO_LOCK_ALARM = "vault-auto-lock";
 let lastAuthenticationAt = 0;
+let syncStatus: "idle" | "syncing" | "error" = "idle";
+let lastSyncError: string | null = null;
+
+async function isDriveConnected(): Promise<boolean> { const result = await chrome.storage.local.get("driveConnected"); return result.driveConnected === true; }
+async function setDriveConnected(value: boolean): Promise<void> { await chrome.storage.local.set({ driveConnected: value }); }
+async function runSync(): Promise<SyncReport> {
+  syncStatus = "syncing";
+  try {
+    const report = await vault.sync(driveProvider);
+    syncStatus = "idle"; lastSyncError = null;
+    await chrome.storage.local.set({ driveLastSyncedAt: Date.now() });
+    return report;
+  } catch (error) {
+    syncStatus = "error"; lastSyncError = error instanceof Error ? error.message : "Sync failed.";
+    throw error;
+  }
+}
+/** Fire-and-forget: item mutations must not block on a network sync. */
+function autoSyncIfConnected(): void { void isDriveConnected().then((connected) => { if (connected) void runSync().catch(() => undefined); }); }
 
 function isExtensionSender(sender: chrome.runtime.MessageSender): boolean { return sender.id === chrome.runtime.id; }
 function record(value: unknown): Record<string, unknown> | null { return typeof value === "object" && value !== null && !Array.isArray(value) ? value as Record<string, unknown> : null; }
@@ -39,16 +61,20 @@ async function fillSelected(id: string): Promise<FillResult> {
 async function handlePopup(message: Record<string, unknown>): Promise<unknown> {
   switch (message.type) {
     case "popup-get-active-page": return requestActivePage();
-    case "vault-state": return { unlocked: vault.isUnlocked() };
+    case "vault-state": { const driveConnected = await isDriveConnected(); const stored = await chrome.storage.local.get("driveLastSyncedAt"); return { unlocked: vault.isUnlocked(), hasVault: await vault.hasVault(), driveConnected, syncStatus, lastSyncedAt: typeof stored.driveLastSyncedAt === "number" ? stored.driveLastSyncedAt : null, lastSyncError }; }
+    case "drive-connect": { await driveProvider.authorize(); await setDriveConnected(true); let report: SyncReport | null = null; try { report = await runSync(); } catch { /* connection still counts; sync errors surface via syncStatus */ } return { connected: true, report }; }
+    case "vault-sync": { if (!(await isDriveConnected())) throw new Error("Connect Google Drive before syncing."); return runSync(); }
     case "vault-create": { const password = string(message.masterPassword); if (password === null) throw new Error("Invalid create-vault request."); const result = await vault.createVault(password); lastAuthenticationAt = Date.now(); await touchUnlock(); return result; }
     case "vault-unlock": { const password = string(message.masterPassword); if (password === null) throw new Error("Invalid unlock request."); await vault.unlock(password); lastAuthenticationAt = Date.now(); await touchUnlock(); return { unlocked: true }; }
     case "vault-recover": { const recoveryKey = string(message.recoveryKey); if (recoveryKey === null) throw new Error("Invalid recovery request."); await vault.unlockWithRecoveryKey(recoveryKey); lastAuthenticationAt = Date.now(); await touchUnlock(); return { unlocked: true }; }
     case "vault-lock": vault.lock(); lastAuthenticationAt = 0; await chrome.alarms.clear(AUTO_LOCK_ALARM); return { unlocked: false };
     case "vault-list": await touchUnlock(); return vault.listItems().map(({ id, type, title, tags, favorite, updatedAt }) => ({ id, type, title, tags, favorite, updatedAt }));
+    case "vault-get-item": { const id = string(message.id); if (!id) throw new Error("Invalid item request."); await touchUnlock(); const item = vault.getItem(id); if (!item) throw new Error("Item not found."); return item; }
     case "vault-search": { const query = string(message.query); if (query === null) throw new Error("Invalid search request."); await touchUnlock(); return vault.search(query); }
-    case "vault-add-login": { const value = record(message.item); const title = string(value?.title); const username = string(value?.username); const password = string(value?.password); const urls = strings(value?.urls); const notes = string(value?.notes); const tags = strings(value?.tags); if (!value || title === null || username === null || password === null || urls === null || notes === null || tags === null || typeof value.favorite !== "boolean") throw new Error("Invalid login request."); const item = await vault.addLogin({ title, username, password, urls, notes, tags, favorite: value.favorite }); await touchUnlock(); return { id: item.id }; }
-    case "vault-add-note": { const value = record(message.item); const title = string(value?.title); const content = string(value?.content); const tags = strings(value?.tags); if (!value || title === null || content === null || tags === null || (value.format !== "plain" && value.format !== "markdown") || typeof value.favorite !== "boolean") throw new Error("Invalid note request."); const item = await vault.addSecureNote({ title, content, format: value.format, tags, favorite: value.favorite }); await touchUnlock(); return { id: item.id }; }
-    case "vault-delete": { const id = string(message.id); if (!id) throw new Error("Invalid delete request."); await vault.deleteItem(id); await touchUnlock(); return { ok: true }; }
+    case "vault-add-login": { const value = record(message.item); const title = string(value?.title); const username = string(value?.username); const password = string(value?.password); const urls = strings(value?.urls); const notes = string(value?.notes); const tags = strings(value?.tags); if (!value || title === null || username === null || password === null || urls === null || notes === null || tags === null || typeof value.favorite !== "boolean") throw new Error("Invalid login request."); const item = await vault.addLogin({ title, username, password, urls, notes, tags, favorite: value.favorite }); await touchUnlock(); autoSyncIfConnected(); return { id: item.id }; }
+    case "vault-add-note": { const value = record(message.item); const title = string(value?.title); const content = string(value?.content); const tags = strings(value?.tags); if (!value || title === null || content === null || tags === null || (value.format !== "plain" && value.format !== "markdown") || typeof value.favorite !== "boolean") throw new Error("Invalid note request."); const item = await vault.addSecureNote({ title, content, format: value.format, tags, favorite: value.favorite }); await touchUnlock(); autoSyncIfConnected(); return { id: item.id }; }
+    case "vault-update-item": { const id = string(message.id); const changes = record(message.changes); if (!id || !changes) throw new Error("Invalid item update request."); const current = vault.getItem(id); if (!current) throw new Error("Item not found."); const title = string(changes.title); const tags = strings(changes.tags); const favorite = changes.favorite; if (title === null || tags === null || typeof favorite !== "boolean") throw new Error("Invalid common item fields."); if (current.type === "login") { const username = string(changes.username); const password = string(changes.password); const urls = strings(changes.urls); const notes = string(changes.notes); if (username === null || password === null || urls === null || notes === null) throw new Error("Invalid login update."); await vault.updateItem(id, { title, username, password, urls, notes, tags, favorite }); } else { const content = string(changes.content); const format = changes.format; if (content === null || (format !== "plain" && format !== "markdown")) throw new Error("Invalid secure-note update."); await vault.updateItem(id, { title, content, format, tags, favorite }); } await touchUnlock(); autoSyncIfConnected(); return { ok: true }; }
+    case "vault-delete": { const id = string(message.id); if (!id) throw new Error("Invalid delete request."); await vault.deleteItem(id); await touchUnlock(); autoSyncIfConnected(); return { ok: true }; }
     case "vault-fill": { const id = string(message.id); if (!id) throw new Error("Invalid fill request."); return fillSelected(id); }
     case "vault-change-password": { const currentPassword = string(message.currentPassword); const nextPassword = string(message.nextPassword); if (currentPassword === null || nextPassword === null) throw new Error("Invalid password-change request."); await vault.changeMasterPassword(currentPassword, nextPassword); await touchUnlock(); return { ok: true }; }
     case "vault-export-encrypted": await touchUnlock(); return vault.encryptedBackup();

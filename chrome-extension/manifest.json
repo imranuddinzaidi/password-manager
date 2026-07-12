@@ -1,10 +1,10 @@
 {
   "manifest_version": 3,
-  "name": "Backend-Free Password Manager (Experimental)",
+  "name": "XooVault (Experimental)",
   "version": "0.1.0",
   "description": "Experimental local-first encrypted password manager. Do not use with important credentials.",
   "action": {
-    "default_title": "Password Manager",
+    "default_title": "XooVault",
     "default_popup": "popup/index.html"
   },
   "background": {
@@ -13,6 +13,10 @@
   },
   "permissions": ["storage", "activeTab", "alarms", "identity"],
   "host_permissions": ["http://*/*", "https://*/*"],
+  "oauth2": {
+    "client_id": "209691378062-vdrg3n89hpftcvsvv3082cttoojjiia8.apps.googleusercontent.com",
+    "scopes": ["https://www.googleapis.com/auth/drive.appdata"]
+  },
   "content_scripts": [
     {
       "matches": ["http://*/*", "https://*/*"],
@@ -22,6 +26,6 @@
     }
   ],
   "content_security_policy": {
-    "extension_pages": "script-src 'self'; object-src 'self'; base-uri 'none';"
+    "extension_pages": "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'; base-uri 'none';"
   }
 }

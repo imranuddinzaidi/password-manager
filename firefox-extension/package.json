@@ -1,8 +1,8 @@
 {
-  "name": "backend-free-vault-firefox-extension",
+  "name": "xoovault-firefox-extension",
   "version": "0.1.0",
   "private": true,
-  "description": "Experimental Firefox WebExtensions shell for the backend-free vault.",
+  "description": "Experimental Firefox WebExtensions shell for XooVault, a backend-free vault.",
   "type": "module",
   "scripts": {
     "build": "node scripts/build.mjs",

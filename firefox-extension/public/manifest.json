@@ -1,14 +1,14 @@
 {
   "manifest_version": 3,
-  "name": "Backend-Free Vault (Experimental)",
+  "name": "XooVault (Experimental)",
   "version": "0.1.0",
   "description": "Experimental local-first encrypted password manager. Do not use with important credentials.",
   "action": {
-    "default_title": "Backend-Free Vault",
+    "default_title": "XooVault",
     "default_popup": "popup.html"
   },
   "background": {
-    "service_worker": "background/index.js",
+    "scripts": ["background/index.js"],
     "type": "module"
   },
   "permissions": ["storage", "tabs", "identity"],
@@ -23,11 +23,11 @@
   ],
   "browser_specific_settings": {
     "gecko": {
-      "id": "backend-free-vault@example.invalid",
+      "id": "xoovault@example.invalid",
       "strict_min_version": "121.0"
     }
   },
   "content_security_policy": {
-    "extension_pages": "script-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'"
+    "extension_pages": "script-src 'self' 'wasm-unsafe-eval'; object-src 'none'; base-uri 'none'; form-action 'none'"
   }
 }

@@ -5,7 +5,7 @@ import type { EncryptedItemEnvelope, VaultHeader, WrappedKey } from "../shared/c
 const decoder = new TextDecoder();
 export const wrapAad = (vaultId: string, purpose: "password-wrap" | "recovery-wrap") => utf8(canonicalJson({ formatVersion: 1, purpose, vaultId }));
 const headerMacAad = (vaultId: string) => utf8(`header|${vaultId}|1`);
-const HEADER_MAC_PLAINTEXT = utf8("vaultbridge/header/v1");
+const HEADER_MAC_PLAINTEXT = utf8("xoovault/header/v1");
 export const ITEM_AAD = (item: Pick<EncryptedItemEnvelope, "deviceId" | "formatVersion" | "itemId" | "itemType" | "operationType" | "revision" | "vaultId">) =>
   utf8(canonicalJson({ deviceId: item.deviceId, formatVersion: item.formatVersion, itemId: item.itemId, itemType: item.itemType, operationType: item.operationType, revision: item.revision, vaultId: item.vaultId }));
 
@@ -25,7 +25,7 @@ export class CryptoService {
     if (recoveryKey.length !== 32) throw new Error("Invalid recovery key.");
     if (!globalThis.crypto?.subtle) throw new Error("WebCrypto HKDF is unavailable.");
     const material = await globalThis.crypto.subtle.importKey("raw", recoveryKey, "HKDF", false, ["deriveBits"]);
-    return new Uint8Array(await globalThis.crypto.subtle.deriveBits({ name: "HKDF", hash: "SHA-256", salt: utf8(vaultId), info: utf8("vaultbridge/v1/recovery-wrap") }, material, 256));
+    return new Uint8Array(await globalThis.crypto.subtle.deriveBits({ name: "HKDF", hash: "SHA-256", salt: utf8(vaultId), info: utf8("xoovault/v1/recovery-wrap") }, material, 256));
   }
   encrypt(plaintext: Uint8Array, key: Uint8Array, aad: Uint8Array): WrappedKey {
     if (key.length !== 32) throw new Error("Invalid encryption key.");
@@ -46,6 +46,6 @@ export class CryptoService {
   verifyHeaderMac(header: VaultHeader, vaultKey: Uint8Array): void {
     const encoded = this.fromB64(header.headerMac); if (encoded.length < 24 + 16) throw new Error("Vault header authentication failed.");
     const plaintext = this.decrypt({ algorithm: "xchacha20-poly1305", nonce: this.b64(encoded.slice(0, 24)), ciphertext: this.b64(encoded.slice(24)) }, vaultKey, headerMacAad(header.vaultId));
-    if (decoder.decode(plaintext) !== "vaultbridge/header/v1") throw new Error("Vault header authentication failed.");
+    if (decoder.decode(plaintext) !== "xoovault/header/v1") throw new Error("Vault header authentication failed.");
   }
 }

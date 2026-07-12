@@ -1,6 +1,6 @@
 # Firefox extension — experimental skeleton
 
-This is the Firefox WebExtensions client for the backend-free, local-first password manager. It is an **experimental skeleton**, not a usable password manager. Do not store real or important credentials in it.
+This is the Firefox WebExtensions client for XooVault, a backend-free, local-first password manager. It is an **experimental skeleton**, not a usable password manager. Do not store real or important credentials in it.
 
 ## What is included
 

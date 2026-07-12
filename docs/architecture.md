@@ -1,6 +1,6 @@
 # Architecture
 
-Vaultbridge is local-first and backend-free. The Android Flutter client, Chrome, and Firefox each keep encrypted local objects, device state, an encrypted pending-operation queue, and a local safety snapshot. They share Vault Format V1 and deterministic vectors; platform adapters must not change serialized bytes.
+XooVault is local-first and backend-free. The Android Flutter client, Chrome, and Firefox each keep encrypted local objects, device state, an encrypted pending-operation queue, and a local safety snapshot. They share Vault Format V1 and deterministic vectors; platform adapters must not change serialized bytes.
 
 ```text
 Client -> local encrypted vault -> direct OAuth -> Google Drive encrypted objects

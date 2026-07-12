@@ -8,7 +8,7 @@ Canonical serialization recursively sorts object keys by Unicode code point, emi
 
 ## Header
 
-`VaultHeader` is validated by `shared-core/schemas/vault-header.schema.json`. It contains `format: "backend-free-vault"`, `version: 1`, `vaultId`, `createdAt`, KDF configuration, an XChaCha20-Poly1305 password wrapper, a recovery wrapper, encryption algorithm identifier, and a `headerMac` envelope. The V1 baseline is 65536 KiB, 3 iterations, parallelism 1, and a 16-byte-or-longer salt. `headerMac` is the unpadded-base64url concatenation of a fresh 24-byte nonce and the XChaCha20-Poly1305 ciphertext+tag for UTF-8 `vaultbridge/header/v1`, encrypted by the vault key with AAD UTF-8 `header|<vaultId>|1`. It is a key-confirmation envelope despite its legacy field name. Failure is fatal. The recovery key never appears in a header or Drive object.
+`VaultHeader` is validated by `shared-core/schemas/vault-header.schema.json`. It contains `format: "xoovault"`, `version: 1`, `vaultId`, `createdAt`, KDF configuration, an XChaCha20-Poly1305 password wrapper, a recovery wrapper, encryption algorithm identifier, and a `headerMac` envelope. The V1 baseline is 65536 KiB, 3 iterations, parallelism 1, and a 16-byte-or-longer salt. `headerMac` is the unpadded-base64url concatenation of a fresh 24-byte nonce and the XChaCha20-Poly1305 ciphertext+tag for UTF-8 `xoovault/header/v1`, encrypted by the vault key with AAD UTF-8 `header|<vaultId>|1`. It is a key-confirmation envelope despite its legacy field name. Failure is fatal. The recovery key never appears in a header or Drive object.
 
 ## Item envelope
 
