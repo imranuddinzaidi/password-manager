@@ -1,8 +1,9 @@
 {
   "manifest_version": 3,
-  "name": "XooVault (Experimental)",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAx5sS+i6ptSbECR9tV/795sVHj0on6sZH7RfhlOj2/1GZAmeGnqMoXCb5Wfv95RPXZJ8O6itx9KPFYfBWRPyPxFgxAt5TL5PAv9PlQ8T/hep30tKQgyUvjppHPy1kcczCbdNdYA8bfEWkmh6BYrAgnO6D9yudQ2pVSJE6vkVM8OqO8/UDT4te3049YgqXEX3LIRLq7Iwy+N+izSJIiSB4gUH87beGv4d/8Q+9XpkwQUyKl5cyXcefBbtl5PqakQm485NqvoLfhilUkjMBXM/a4xvAK1ya0h+cizF6Vm1sp6SJwLtR+RyIiCD+seju1oH1a7x/jgy2bLmemxSi+zOAGwIDAQAB",
+  "name": "XooVault",
   "version": "0.1.0",
-  "description": "Experimental local-first encrypted password manager. Do not use with important credentials.",
+  "description": "A local-first encrypted password manager.",
   "action": {
     "default_title": "XooVault",
     "default_popup": "popup/index.html"
@@ -13,10 +14,6 @@
   },
   "permissions": ["storage", "activeTab", "alarms", "identity"],
   "host_permissions": ["http://*/*", "https://*/*"],
-  "oauth2": {
-    "client_id": "209691378062-vdrg3n89hpftcvsvv3082cttoojjiia8.apps.googleusercontent.com",
-    "scopes": ["https://www.googleapis.com/auth/drive.appdata"]
-  },
   "content_scripts": [
     {
       "matches": ["http://*/*", "https://*/*"],

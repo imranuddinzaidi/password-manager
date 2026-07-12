@@ -12,7 +12,6 @@ declare namespace chrome {
       addListener(callback: (message: unknown, sender: MessageSender, sendResponse: (response: unknown) => void) => boolean | void): void;
     };
     function getURL(path: string): string;
-    function getManifest(): { oauth2?: { client_id: string; scopes: string[] } };
   }
   namespace tabs {
     interface Tab { id?: number; url?: string; }
@@ -31,7 +30,7 @@ declare namespace chrome {
     const onAlarm: { addListener(callback: (alarm: { name: string }) => void): void };
   }
   namespace identity {
-    function getAuthToken(details: { interactive: boolean; scopes?: string[] }): Promise<string>;
-    function removeCachedAuthToken(details: { token: string }): Promise<void>;
+    function getRedirectURL(path?: string): string;
+    function launchWebAuthFlow(details: { url: string; interactive: boolean }): Promise<string | undefined>;
   }
 }

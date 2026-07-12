@@ -3,36 +3,156 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="description" content="A local-first encrypted vault for Firefox. Experimental and not security reviewed." />
-    <title>XooVault — Secure vault</title>
+    <meta name="description" content="A local-first encrypted password manager." />
+    <title>XooVault</title>
     <link rel="stylesheet" href="popup.css" />
   </head>
   <body>
-    <a class="skip-link" href="#view">Skip to vault content</a>
-    <main class="app-shell">
-      <header class="app-header">
-        <div class="brand-lockup">
-          <span class="brand-mark" aria-hidden="true">X</span>
-          <div>
-            <p class="eyebrow">LOCAL-FIRST VAULT</p>
-            <h1>XooVault</h1>
-          </div>
+    <a class="skip-link" href="#main-content">Skip to vault content</a>
+    <main id="main-content" tabindex="-1">
+
+      <section id="onboarding-view" class="screen onboarding" hidden>
+        <div class="onboarding-card">
+          <span id="onboarding-icon" class="shield" aria-hidden="true">⌑</span>
+          <p class="eyebrow" id="onboarding-eyebrow">STEP 1 OF 3</p>
+          <h2 id="onboarding-title">Your vault stays on this device</h2>
+          <p id="onboarding-body">Everything you save is encrypted locally with a key only you hold. Nothing is readable without your master password.</p>
         </div>
-        <button id="lock-vault" class="icon-button" type="button" aria-label="Lock vault" title="Lock vault" hidden>⌁</button>
+        <div class="onboarding-dots" aria-hidden="true">
+          <span class="dot active" data-dot="0"></span><span class="dot" data-dot="1"></span><span class="dot" data-dot="2"></span>
+        </div>
+        <div class="onboarding-actions">
+          <button id="onboarding-skip" class="button quiet" type="button">Skip</button>
+          <button id="onboarding-next" class="button primary" type="button">Next</button>
+        </div>
+      </section>
+
+      <section id="auth-choice-view" class="screen auth-choice" hidden aria-labelledby="auth-choice-heading">
+        <div class="brand-hero">
+          <span class="brand-mark large" aria-hidden="true">⌘</span>
+          <p class="eyebrow">XOOVAULT</p>
+          <h2 id="auth-choice-heading">Get started</h2>
+          <p>Choose how you'd like to use your vault. Your master password always stays on this device, no matter which option you pick.</p>
+        </div>
+        <div class="auth-options">
+          <button id="auth-google" class="button google" type="button">
+            <span class="google-mark" aria-hidden="true">
+              <svg viewBox="0 0 18 18" width="18" height="18" focusable="false">
+                <path fill="#4285F4" d="M17.64 9.2c0-.637-.057-1.251-.164-1.84H9v3.481h4.844a4.14 4.14 0 0 1-1.796 2.716v2.259h2.908c1.702-1.567 2.684-3.875 2.684-6.615z"/>
+                <path fill="#34A853" d="M9 18c2.43 0 4.467-.806 5.956-2.184l-2.908-2.259c-.806.54-1.837.86-3.048.86-2.344 0-4.328-1.584-5.036-3.711H.957v2.332A8.997 8.997 0 0 0 9 18z"/>
+                <path fill="#FBBC05" d="M3.964 10.706A5.41 5.41 0 0 1 3.682 9c0-.593.102-1.17.282-1.706V4.962H.957A8.996 8.996 0 0 0 0 9c0 1.452.348 2.827.957 4.038l3.007-2.332z"/>
+                <path fill="#EA4335" d="M9 3.58c1.321 0 2.508.454 3.44 1.345l2.582-2.58C13.463.891 11.426 0 9 0A8.997 8.997 0 0 0 .957 4.962L3.964 7.294C4.672 5.167 6.656 3.58 9 3.58z"/>
+              </svg>
+            </span>
+            Continue with Google
+          </button>
+          <button id="auth-email" class="button secondary" type="button">
+            <span class="button-icon" aria-hidden="true">✉</span>
+            Continue with email
+          </button>
+        </div>
+        <div class="divider" role="separator"><span>or</span></div>
+        <button id="auth-local" class="button quiet full" type="button">Use without an account</button>
+        <p id="auth-status" class="status" aria-live="polite"></p>
+      </section>
+
+      <section id="email-auth-view" class="screen" hidden aria-labelledby="email-auth-heading">
+        <button id="email-auth-back" class="button quiet back-button" type="button">&larr; Back</button>
+        <h2 id="email-auth-heading">Sign in to XooVault</h2>
+        <div class="auth-tabs" role="tablist" aria-label="Email account mode">
+          <button id="tab-signin" class="active" type="button" role="tab" aria-selected="true" data-mode="signin">Sign in</button>
+          <button id="tab-signup" type="button" role="tab" aria-selected="false" data-mode="signup">Create account</button>
+        </div>
+        <form id="signin-form" class="form-stack">
+          <label for="signin-email">Email</label>
+          <input id="signin-email" name="email" type="email" required autocomplete="email" autofocus>
+          <label for="signin-password">Password</label>
+          <input id="signin-password" name="password" type="password" required autocomplete="current-password">
+          <button class="button primary" type="submit">Sign in</button>
+        </form>
+        <form id="signup-form" class="form-stack" hidden>
+          <label for="signup-username">Username</label>
+          <input id="signup-username" name="username" type="text" required autocomplete="username" placeholder="e.g. imran_01">
+          <label for="signup-email">Email</label>
+          <input id="signup-email" name="email" type="email" required autocomplete="email">
+          <label for="signup-password">Password</label>
+          <input id="signup-password" name="password" type="password" required autocomplete="new-password" minlength="8">
+          <small class="hint">This account is separate from your vault's master password and is only used to sync across devices.</small>
+          <button class="button primary" type="submit">Create account</button>
+        </form>
+        <p id="email-auth-status" class="status" aria-live="polite"></p>
+      </section>
+
+      <div id="app-content" class="screen" hidden>
+      <header class="app-header">
+        <div class="brand"><span class="brand-mark" aria-hidden="true">⌘</span><div><p class="eyebrow">XOOVAULT</p><h1>Secure vault</h1></div></div>
+        <span id="vault-state" class="state-pill state-locked">Locked</span>
       </header>
-      <p class="experimental-notice" role="note"><strong>Experimental software.</strong> Do not store important credentials. This vault has not had an independent security review.</p>
-      <nav class="view-nav" aria-label="Vault navigation">
-        <button type="button" data-view="items" aria-current="page">Vault</button>
-        <button type="button" data-view="logins">Logins</button>
-        <button type="button" data-view="notes">Notes</button>
-        <button type="button" data-view="favorites">Favorites</button>
-        <button type="button" data-view="generator">Generator</button>
-        <button type="button" data-view="transfer">Transfer</button>
-        <button type="button" data-view="settings">Settings</button>
-      </nav>
-      <p id="live-status" class="visually-hidden" aria-live="polite" aria-atomic="true"></p>
-      <section id="view" class="view-panel" aria-live="polite" aria-busy="true" tabindex="-1"></section>
+      <p id="status" class="status" aria-live="polite" aria-atomic="true"></p>
+
+      <section id="locked-view" class="lock-shell" aria-labelledby="unlock-heading">
+        <div class="lock-intro"><span class="shield" aria-hidden="true">⌑</span><p class="eyebrow">LOCAL · ENCRYPTED · PRIVATE</p><h2 id="unlock-heading">Your vault stays on this device.</h2><p>Unlock it to view titles and safely use a credential on the current site. Passwords remain hidden unless you explicitly reveal one.</p></div>
+        <div class="auth-card">
+          <h2 id="access-heading" class="access-heading">Unlock your vault</h2>
+          <form id="unlock-form" class="form-stack">
+            <label for="unlock-password">Master password</label>
+            <input id="unlock-password" name="masterPassword" type="password" required autocomplete="current-password" autofocus>
+            <button class="button primary" type="submit">Unlock vault</button>
+          </form>
+          <details id="recovery-details" class="recovery"><summary>Use a recovery key instead</summary><form id="recovery-form" class="form-stack"><label for="recovery-key">Recovery key</label><input id="recovery-key" name="recoveryKey" type="password" required autocomplete="off"><button class="button secondary" type="submit">Unlock with recovery key</button></form></details>
+          <details id="create-details" class="create"><summary id="create-summary">Create a new local vault</summary><form id="create-form" class="form-stack"><label for="create-password">New master password</label><input id="create-password" name="masterPassword" type="password" required autocomplete="new-password" minlength="12" aria-describedby="create-password-help"><small id="create-password-help">Use a long, unique passphrase. You will be shown a recovery key once.</small><button class="button primary" type="submit">Create encrypted vault</button></form></details>
+        </div>
+        <p id="recovery-output" class="recovery-key" role="alert" hidden></p>
+      </section>
+
+      <section id="unlocked-view" hidden aria-label="Unlocked vault">
+        <div class="utility-bar"><p><span class="state-dot" aria-hidden="true"></span><strong>Vault unlocked</strong><span id="sync-status"> · Local-only mode</span></p><button id="lock-button" class="button quiet" type="button">Lock now</button></div>
+        <nav class="view-tabs" aria-label="Vault sections" role="tablist">
+          <button id="tab-vault" class="active" type="button" role="tab" aria-selected="true" aria-controls="panel-vault" data-view="vault">Vault</button>
+          <button id="tab-generator" type="button" role="tab" aria-selected="false" aria-controls="panel-generator" data-view="generator">Generator</button>
+          <button id="tab-transfer" type="button" role="tab" aria-selected="false" aria-controls="panel-transfer" data-view="transfer">Transfer</button>
+          <button id="tab-settings" type="button" role="tab" aria-selected="false" aria-controls="panel-settings" data-view="settings">Settings</button>
+        </nav>
+
+        <section id="panel-vault" class="panel" role="tabpanel" aria-labelledby="tab-vault">
+          <div class="section-heading"><div><p class="eyebrow">ITEMS</p><h2>Passwords &amp; notes</h2></div><button id="new-login" class="button primary" type="button">+ New login</button></div>
+          <label class="search-label" for="search"><span>Search vault</span><input id="search" type="search" autocomplete="off" placeholder="Search titles, tags, or usernames"></label>
+          <div id="page-card" class="page-card"><span class="page-icon" aria-hidden="true">↗</span><div><strong id="page-heading">Checking this page…</strong><p id="page-status">Autofill is only available for an exact saved origin.</p></div></div>
+          <div id="empty-state" class="empty-state" hidden><span aria-hidden="true">✦</span><h3>No matching items</h3><p>Create a login or change your search. Secret values are never shown in this list.</p><button id="empty-new-login" class="button secondary" type="button">Create a login</button></div>
+          <ul id="items" class="item-list" aria-label="Vault items"></ul>
+        </section>
+
+        <section id="panel-generator" class="panel" role="tabpanel" aria-labelledby="tab-generator" hidden>
+          <div class="section-heading"><div><p class="eyebrow">CREATE</p><h2>Password generator</h2></div></div>
+          <div class="card form-stack"><fieldset><legend>Generation style</legend><label class="choice"><input type="radio" name="generator-type" value="password" checked> Random password</label><label class="choice"><input type="radio" name="generator-type" value="passphrase"> Memorable passphrase</label></fieldset><label for="generator-length">Length / words <output id="generator-length-output">20</output></label><input id="generator-length" type="range" min="4" max="32" value="20"><div id="password-options" class="check-grid"><label><input id="option-uppercase" type="checkbox" checked> Uppercase</label><label><input id="option-lowercase" type="checkbox" checked> Lowercase</label><label><input id="option-numbers" type="checkbox" checked> Numbers</label><label><input id="option-symbols" type="checkbox" checked> Symbols</label></div><button id="generate-value" class="button primary" type="button">Generate safely</button><div class="generated-value"><output id="generator-output" aria-live="polite">Your generated value will appear here</output><button id="copy-generated" class="button icon-button" type="button" aria-label="Copy generated value" disabled>⧉</button><button id="use-generated" class="button quiet" type="button" disabled>Use in a new login</button></div><p class="hint">Generated values stay in this popup until you close it. Copying is always a deliberate action.</p></div>
+        </section>
+
+        <section id="panel-transfer" class="panel" role="tabpanel" aria-labelledby="tab-transfer" hidden>
+          <div class="section-heading"><div><p class="eyebrow">BACKUP</p><h2>Transfer vault data</h2></div></div>
+          <div class="card transfer-card"><h3>Encrypted backup</h3><p>Exports your encrypted vault structure. This is the recommended backup format.</p><button id="export-button" class="button primary" type="button">Download encrypted backup</button></div>
+          <details class="danger-zone"><summary>Plaintext CSV tools</summary><div><p>CSV may expose passwords in plaintext. Only use it in a private location, then protect and delete the file.</p><button id="export-csv" class="button danger" type="button">Export plaintext CSV</button><label for="csv-import">Paste CSV to import</label><textarea id="csv-import" rows="5" placeholder="Paste a reviewed CSV export"></textarea><label class="confirmation"><input id="csv-confirm" type="checkbox"> I reviewed this data and understand rows will be added to my vault.</label><button id="import-csv" class="button secondary" type="button">Import reviewed CSV</button></div></details>
+        </section>
+
+        <section id="panel-settings" class="panel" role="tabpanel" aria-labelledby="tab-settings" hidden>
+          <div class="section-heading"><div><p class="eyebrow">PREFERENCES</p><h2>Vault settings</h2></div></div>
+          <div class="card form-stack"><label for="auto-lock">Auto-lock after (minutes)</label><input id="auto-lock" type="number" min="1" max="60" value="5" inputmode="numeric"><p class="hint">Locking clears decrypted vault data from this extension’s active memory.</p><button id="save-settings" class="button primary" type="button">Save settings</button><p id="settings-status" class="status" aria-live="polite"></p></div>
+          <div class="card sync-card">
+            <h3>Google Drive sync</h3>
+            <p><span id="sync-dot" class="state-dot neutral" aria-hidden="true"></span> <span id="sync-summary-text">Not connected — your vault stays on this device only.</span></p>
+            <p class="hint">Only encrypted data ever leaves this device. Connect to use this vault on other devices.</p>
+            <div class="dialog-actions">
+              <button id="drive-connect-button" class="button primary" type="button">Connect Google Drive</button>
+              <button id="drive-sync-button" class="button secondary" type="button" hidden>Sync now</button>
+            </div>
+            <p id="sync-error" class="form-error" role="alert" hidden></p>
+          </div>
+        </section>
+      </section>
+      </div>
     </main>
+
+    <dialog id="editor-dialog" aria-labelledby="editor-title"><form id="item-form" method="dialog" class="form-stack"><div class="dialog-heading"><div><p id="editor-kicker" class="eyebrow">NEW ITEM</p><h2 id="editor-title">Add a login</h2></div><button id="close-editor" class="button icon-button" type="button" aria-label="Close login editor">×</button></div><input id="edit-id" type="hidden"><label for="item-type">Item type</label><select id="item-type" name="type"><option value="login">Login</option><option value="secure-note">Secure note</option></select><div id="login-fields"><label for="item-title">Title</label><input id="item-title" name="title" required autocomplete="off"><label for="item-username">Username or email</label><input id="item-username" name="username" autocomplete="username"><label for="item-password">Password</label><div class="reveal-field"><input id="item-password" name="password" type="password" autocomplete="new-password" required><button id="reveal-editor-password" type="button" class="button quiet">Reveal</button></div><label for="item-url">Website address</label><input id="item-url" name="url" type="url" placeholder="https://example.com" required></div><div id="note-fields" hidden><label for="item-content">Note</label><textarea id="item-content" name="content" rows="6"></textarea><label for="item-format">Format</label><select id="item-format" name="format"><option value="plain">Plain text</option><option value="markdown">Markdown</option></select></div><label for="item-tags">Tags</label><input id="item-tags" name="tags" placeholder="work, personal"><label for="item-notes" id="notes-label">Notes</label><textarea id="item-notes" name="notes" rows="3"></textarea><label class="choice"><input id="item-favorite" name="favorite" type="checkbox"> Favorite</label><p id="form-error" class="form-error" role="alert" hidden></p><div class="dialog-actions"><button id="cancel-editor" class="button secondary" type="button">Cancel</button><button class="button primary" type="submit">Save encrypted item</button></div></form></dialog>
+    <dialog id="detail-dialog" aria-labelledby="detail-title"><div class="form-stack"><div class="dialog-heading"><div><p id="detail-kicker" class="eyebrow">LOGIN</p><h2 id="detail-title">Item</h2></div><button id="close-detail" class="button icon-button" type="button" aria-label="Close item details">×</button></div><dl id="detail-content" class="detail-list"></dl><p class="hint">Sensitive values are hidden by default. Reveal or copy only when needed.</p><div class="dialog-actions"><button id="detail-edit" class="button secondary" type="button">Edit</button><button id="detail-delete" class="button danger" type="button">Delete</button></div></div></dialog>
     <script type="module" src="popup/index.js"></script>
   </body>
 </html>

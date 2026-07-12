@@ -1,10 +1,11 @@
 import { firefoxAdapter } from "../platform/firefox-adapter.js";
-import { isSafeExactHostMatch, parseContentMessage, parseHttpOrigin, parsePopupMessage } from "../security/messaging.js";
-import { generatePassword } from "../services/generator.js";
+import { isSafeExactHostMatch, parseContentMessage, parseHttpOrigin, parsePageContextResult, parsePopupMessage } from "../security/messaging.js";
+import { generatePassphrase, generatePassword } from "../services/generator.js";
 import { GoogleDriveAppDataStore, isPublicOAuthConfig } from "../services/google-drive.js";
 import { FirefoxVaultService, type ItemInput } from "../services/vault-service.js";
 import { getSettings, setAutoLockMinutes, setGoogleOAuthClientId } from "../storage/settings-store.js";
 import { runSelfChecks } from "../tests/self-checks.js";
+import { signInAccount, signUpAccount } from "../services/firebase-account.js";
 
 const vault = new FirefoxVaultService();
 let lockTimer: ReturnType<typeof setTimeout> | undefined;
@@ -88,7 +89,22 @@ async function handlePopupMessage(message: unknown): Promise<unknown> {
       await runSync();
       return { synced: true };
     }
-    case "GENERATE_PASSWORD": return { password: generatePassword(parsed.length) };
+    case "GENERATE_PASSWORD": {
+      const { length, uppercase, lowercase, numbers, symbols, minimumDigits, minimumSymbols } = parsed.options;
+      return { password: generatePassword(length, { upper: uppercase, lower: lowercase, numbers, symbols, minDigits: minimumDigits, minSymbols: minimumSymbols }) };
+    }
+    case "GENERATE_PASSPHRASE": return { password: generatePassphrase(parsed.options) };
+    case "GET_ACTIVE_PAGE": {
+      const [tab] = await browser.tabs.query({ active: true, currentWindow: true });
+      if (typeof tab?.id !== "number" || !tab.url || !parseHttpOrigin(tab.url)) return null;
+      try {
+        const response = await browser.tabs.sendMessage(tab.id, { type: "PAGE_CONTEXT_REQUEST" });
+        const parsedContext = parsePageContextResult(response);
+        return parsedContext && parsedContext.topLevel && parseHttpOrigin(tab.url) === parsedContext.origin ? parsedContext : null;
+      } catch {
+        return null;
+      }
+    }
     case "PREVIEW_CSV_IMPORT": return vault.previewCsv(parsed.csv);
     case "IMPORT_CSV": return { imported: await vault.importCsv(parsed.csv, parsed.selectedRows, parsed.duplicateAction) };
     case "EXPORT_ENCRYPTED_BACKUP": return vault.exportEncryptedBackup();
@@ -102,6 +118,8 @@ async function handlePopupMessage(message: unknown): Promise<unknown> {
     case "SET_AUTO_LOCK_MINUTES":
       return { settings: await setAutoLockMinutes(parsed.minutes) };
     case "SET_GOOGLE_OAUTH_CLIENT_ID": return { settings: await setGoogleOAuthClientId(parsed.clientId) };
+    case "SIGN_UP": await signUpAccount(parsed.username, parsed.email, parsed.password); return { signedIn: true };
+    case "SIGN_IN": await signInAccount(parsed.email, parsed.password); return { signedIn: true };
     case "RUN_SELF_CHECKS":
       return runSelfChecks();
     case "PREPARE_AUTOFILL":

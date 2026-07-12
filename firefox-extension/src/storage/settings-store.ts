@@ -16,7 +16,7 @@ export async function getSettings(): Promise<NonSensitiveSettings> {
   return {
     autoLockMinutes: validMinutes(value.autoLockMinutes) ? value.autoLockMinutes : defaults.autoLockMinutes,
     clipboardClearSeconds: validSeconds(value.clipboardClearSeconds) ? value.clipboardClearSeconds : defaults.clipboardClearSeconds,
-    googleOAuthClientId: typeof value.googleOAuthClientId === "string" ? value.googleOAuthClientId : ""
+    googleOAuthClientId: typeof value.googleOAuthClientId === "string" && value.googleOAuthClientId.length > 0 ? value.googleOAuthClientId : defaults.googleOAuthClientId
   };
 }
 export async function setGoogleOAuthClientId(clientId: string): Promise<NonSensitiveSettings> { const settings = { ...(await getSettings()), googleOAuthClientId: clientId.trim() }; await browser.storage.local.set({ [SETTINGS_KEY]: settings }); return settings; }

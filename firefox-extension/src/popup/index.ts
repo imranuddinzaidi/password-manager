@@ -1,441 +1,280 @@
-type View = "items" | "logins" | "notes" | "favorites" | "generator" | "transfer" | "settings";
-type Filter = "login" | "secure-note" | "favorites" | undefined;
-type Summary = { id: string; type: "login" | "secure-note"; title: string; username?: string; urls?: string[]; tags: string[]; favorite: boolean; updatedAt: number };
-type VaultItem = Summary & ({ type: "login"; username: string; password: string; urls: string[]; notes: string } | { type: "secure-note"; content: string; format: "plain" | "markdown" });
-type VaultStatus = { unlocked: boolean; hasVault: boolean; driveConnected: boolean; syncStatus: "idle" | "syncing" | "error"; lastSyncedAt: number | null; lastSyncError: string | null; settings: { autoLockMinutes: number; googleOAuthClientId: string } };
+type ItemType = "login" | "secure-note";
+type ItemSummary = { id: string; type: ItemType; title: string; tags: string[]; favorite: boolean; updatedAt: number; username?: string };
+type LoginItem = ItemSummary & { type: "login"; username: string; password: string; urls: string[]; notes: string };
+type NoteItem = ItemSummary & { type: "secure-note"; content: string; format: "plain" | "markdown" };
+type VaultItem = LoginItem | NoteItem;
 
-const navButtons = Array.from(document.querySelectorAll<HTMLButtonElement>(".view-nav button"));
-const lockButton = required<HTMLButtonElement>("#lock-vault");
-const view = required<HTMLElement>("#view");
-const liveStatus = required<HTMLElement>("#live-status");
-let current: View = "items";
-let fieldCounter = 0;
+const $ = <T extends Element>(selector: string): T => {
+  const result = document.querySelector<T>(selector);
+  if (!result) throw new Error(`Missing required interface element: ${selector}`);
+  return result;
+};
+const status = $<HTMLParagraphElement>("#status");
+const lockedView = $<HTMLElement>("#locked-view");
+const unlockedView = $<HTMLElement>("#unlocked-view");
+const items = $<HTMLUListElement>("#items");
+const emptyState = $<HTMLElement>("#empty-state");
+const pageHeading = $<HTMLElement>("#page-heading");
+const pageStatus = $<HTMLParagraphElement>("#page-status");
+const recoveryOutput = $<HTMLParagraphElement>("#recovery-output");
+const vaultState = $<HTMLElement>("#vault-state");
+const editor = $<HTMLDialogElement>("#editor-dialog");
+const detail = $<HTMLDialogElement>("#detail-dialog");
+let selectedItem: VaultItem | null = null;
+let generatedValue = "";
+let syncIntent = false;
+let driveAlreadyConnected = false;
 
-for (const button of navButtons) {
-  button.addEventListener("click", () => void showView(button.dataset.view as View));
-}
-lockButton.addEventListener("click", () => void lockVault());
-
-void (async () => {
-  const stored = await browser.storage.local.get("onboardingComplete");
-  if (stored.onboardingComplete === true) await showView("items");
-  else renderOnboarding();
-})();
-
-async function showView(next: View): Promise<void> {
-  current = next;
-  setNavigation(next);
-  setBusy(true);
-  try {
-    const status = await message<VaultStatus>({ type: "GET_STATUS" });
-    lockButton.hidden = !status.unlocked;
-    if (!status.unlocked && next !== "generator") {
-      renderUnlock(status.hasVault);
-      return;
-    }
-    switch (next) {
-      case "items": await renderItems(); return;
-      case "logins": await renderItems("login", "Logins"); return;
-      case "notes": await renderItems("secure-note", "Secure notes"); return;
-      case "favorites": await renderItems("favorites", "Favorites"); return;
-      case "generator": renderGenerator(); return;
-      case "transfer": renderTransfer(); return;
-      case "settings": renderSettings(status); return;
-    }
-  } catch {
-    mount([errorPanel("We could not open this view. Lock the vault and try again if the problem continues.")]);
-  }
+const SCREENS = ["onboarding-view", "auth-choice-view", "email-auth-view", "app-content"];
+function showScreen(id: string): void {
+  for (const screenId of SCREENS) $<HTMLElement>(`#${screenId}`).hidden = screenId !== id;
 }
 
-async function renderItems(filter?: Filter, title = "Your vault"): Promise<void> {
-  const items = await message<Summary[]>({ type: "LIST_ITEMS", ...(filter ? { filter } : {}) });
-  const heading = headingFor(title);
-  const description = element("p", filter === "favorites" ? "Your marked items. Passwords stay hidden until you deliberately reveal one." : "Encrypted on this device. Passwords are never shown in this list.");
-  description.className = "lead";
-  const addLogin = button("Add login", "primary-button");
-  const addNote = button("Add note", "secondary-button");
-  addLogin.addEventListener("click", () => renderEditor());
-  addNote.addEventListener("click", () => renderEditor(undefined, "secure-note"));
-  const toolbar = element("div"); toolbar.className = "toolbar";
-  const actions = element("div"); actions.append(addLogin, addNote); toolbar.append(element("span", `${items.length} item${items.length === 1 ? "" : "s"}`), actions);
-  if (!items.length) {
-    const empty = element("div"); empty.className = "empty-state";
-    empty.append(element("h3", filter ? `No ${title.toLocaleLowerCase()} yet` : "Your vault is ready"), element("p", "Start with a login or a secure note. Nothing is sent to a server by this extension."), addLogin);
-    mount([heading, description, empty]);
-    return;
-  }
-  const list = element("ul"); list.className = "item-list";
-  for (const item of items) list.append(itemCard(item));
-  mount([heading, description, toolbar, list]);
+async function request<T>(type: string, extra: Record<string, unknown> = {}): Promise<T> {
+  return (await browser.runtime.sendMessage({ type, ...extra })) as T;
 }
-
-function itemCard(item: Summary): HTMLLIElement {
-  const row = element("li") as HTMLLIElement;
-  const open = button("", "item-card");
-  open.setAttribute("aria-label", `Open ${item.title}, ${item.type === "login" ? "login" : "secure note"}`);
-  const top = element("span"); top.className = "item-card__top";
-  const title = element("strong", item.title);
-  const meta = element("span"); meta.className = "meta-row";
-  if (item.favorite) { const favorite = element("span", "Favorite"); favorite.className = "pill pill--favorite"; meta.append(favorite); }
-  const kind = element("span", item.type === "login" ? "Login" : "Note"); kind.className = "pill"; meta.append(kind);
-  top.append(title, meta);
-  const subtitle = item.type === "login" ? (item.urls?.[0] ?? item.username ?? "No website added") : "Secure note";
-  open.append(top, element("p", subtitle));
-  open.addEventListener("click", () => void renderDetail(item.id));
-  row.append(open);
-  return row;
+function announce(value: string, error = false): void { status.textContent = value; status.classList.toggle("error", error); }
+function tags(value: FormDataEntryValue | null): string[] { return typeof value === "string" ? value.split(",").map((tag) => tag.trim()).filter(Boolean) : []; }
+function setUnlocked(unlocked: boolean): void {
+  lockedView.hidden = unlocked; unlockedView.hidden = !unlocked;
+  vaultState.textContent = unlocked ? "Unlocked" : "Locked";
+  vaultState.className = `state-pill ${unlocked ? "state-unlocked" : "state-locked"}`;
+  if (!unlocked) $<HTMLInputElement>("#unlock-password").focus();
 }
-
-async function renderDetail(itemId: string): Promise<void> {
-  setBusy(true);
-  try {
-    const item = await message<VaultItem>({ type: "GET_ITEM", itemId });
-    const back = button("← Back to vault", "text-button"); back.addEventListener("click", () => void showView(current === "generator" ? "items" : current));
-    const edit = button("Edit", "secondary-button"); edit.addEventListener("click", () => renderEditor(item));
-    const remove = button("Delete", "danger-button");
-    remove.addEventListener("click", () => void deleteItem(item));
-    const actions = element("div"); actions.className = "row-actions"; actions.append(edit, remove);
-    const toolbar = element("div"); toolbar.className = "toolbar"; toolbar.append(back, actions);
-    const intro = element("p", item.type === "login" ? "Sensitive values are concealed until you choose to reveal or copy them." : "This note is decrypted only while your local vault is unlocked."); intro.className = "lead";
-    const details = element("dl"); details.className = "detail-grid";
-    details.append(detailRow("Type", item.type === "login" ? "Login" : "Secure note"), detailRow("Tags", item.tags.length ? item.tags.join(", ") : "None"));
-    if (item.type === "login") {
-      details.append(detailRow("Username", item.username || "Not set"));
-      details.append(secretDetail(item.password));
-      details.append(detailRow("Website", item.urls.join("\n") || "Not set"));
-      if (item.notes) details.append(detailRow("Notes", item.notes));
-      const fill = button("Fill this page", "primary-button");
-      fill.addEventListener("click", () => void autofill(item.id, fill));
-      const fillNote = element("p", "Fills only after this explicit action and only on an exactly matching HTTPS host."); fillNote.className = "muted";
-      const fillArea = element("div"); fillArea.append(fill, fillNote);
-      mount([toolbar, headingFor(item.title), intro, details, fillArea]);
-    } else {
-      details.append(detailRow("Format", item.format === "markdown" ? "Markdown" : "Plain text"), detailRow("Content", item.content));
-      mount([toolbar, headingFor(item.title), intro, details]);
-    }
-  } catch {
-    mount([errorPanel("This item is no longer available. Return to your vault and try again.")]);
-  }
+type SyncState = { driveConnected: boolean; syncStatus: "idle" | "syncing" | "error"; lastSyncedAt: number | null; lastSyncError: string | null };
+function setSyncState(state: SyncState): void {
+  const dot = $<HTMLElement>("#sync-dot");
+  const summary = $<HTMLElement>("#sync-summary-text");
+  const connectButton = $<HTMLButtonElement>("#drive-connect-button");
+  const syncButton = $<HTMLButtonElement>("#drive-sync-button");
+  const errorText = $<HTMLElement>("#sync-error");
+  const utilityBarStatus = document.querySelector<HTMLElement>("#sync-status");
+  connectButton.hidden = state.driveConnected;
+  syncButton.hidden = !state.driveConnected;
+  dot.className = `state-dot ${state.driveConnected && state.syncStatus !== "error" ? "" : "neutral"}`.trim();
+  errorText.hidden = state.syncStatus !== "error" || !state.lastSyncError;
+  errorText.textContent = state.lastSyncError ?? "";
+  const lastSynced = state.lastSyncedAt ? new Date(state.lastSyncedAt).toLocaleTimeString() : null;
+  if (!state.driveConnected) summary.textContent = "Not connected — your vault stays on this device only.";
+  else if (state.syncStatus === "syncing") summary.textContent = "Syncing…";
+  else if (state.syncStatus === "error") summary.textContent = "Last sync failed. Your local vault is unaffected.";
+  else summary.textContent = lastSynced ? `Connected · last synced ${lastSynced}` : "Connected · not yet synced";
+  if (utilityBarStatus) utilityBarStatus.textContent = state.driveConnected ? ` · ${state.syncStatus === "syncing" ? "Syncing…" : "Drive connected"}` : " · Local-only mode";
 }
-
-function secretDetail(password: string): HTMLDivElement {
-  const row = detailRow("Password", "") as HTMLDivElement;
-  const value = document.createElement("input");
-  value.type = "password"; value.value = password; value.readOnly = true; value.className = "secret-value"; value.setAttribute("aria-label", "Stored password, hidden");
-  const reveal = button("Reveal", "secondary-button");
-  const copy = button("Copy", "secondary-button");
-  reveal.addEventListener("click", () => {
-    const visible = value.type === "text";
-    value.type = visible ? "password" : "text";
-    reveal.textContent = visible ? "Reveal" : "Hide";
-    value.setAttribute("aria-label", visible ? "Stored password, hidden" : "Stored password, visible");
-    announce(visible ? "Password hidden." : "Password revealed.");
-  });
-  copy.addEventListener("click", () => void copyText(password, "Password copied to your clipboard."));
-  const action = element("div"); action.className = "field-action"; action.append(value, reveal, copy);
-  row.querySelector("dd")?.replaceChildren(action);
-  return row;
+async function refreshSyncState(): Promise<void> {
+  try { setSyncState(await request<SyncState>("GET_STATUS")); } catch { /* best-effort status refresh */ }
 }
-
-function renderEditor(existing?: VaultItem, requestedType: "login" | "secure-note" = "login", generatedPassword = ""): void {
-  const type = existing?.type ?? requestedType;
-  const back = button("← Cancel", "text-button"); back.addEventListener("click", () => void (existing ? renderDetail(existing.id) : showView(current)));
-  const heading = headingFor(existing ? `Edit ${type === "login" ? "login" : "note"}` : `Add ${type === "login" ? "login" : "secure note"}`);
-  const form = document.createElement("form"); form.className = "form-grid"; form.noValidate = true;
-  const title = inputField("Title", "text", existing?.title ?? "", "A recognizable name", true);
-  form.append(title.field);
-  let username: HTMLInputElement | undefined; let password: HTMLInputElement | undefined; let urls: HTMLTextAreaElement | undefined; let notes: HTMLTextAreaElement | undefined; let content: HTMLTextAreaElement | undefined; let format: HTMLSelectElement | undefined;
-  if (type === "login") {
-    username = inputField("Username or email", "text", existing?.type === "login" ? existing.username : "", "name@example.com").input;
-    const passwordField = inputField("Password", "password", existing?.type === "login" ? existing.password : generatedPassword, "Leave blank only if this login has no password", true);
-    password = passwordField.input;
-    const generate = button("Generate", "secondary-button"); generate.type = "button";
-    generate.addEventListener("click", async () => { const generated = await message<{ password: string }>({ type: "GENERATE_PASSWORD", length: 20 }); password!.value = generated.password; announce("A 20-character password was generated."); });
-    const passwordAction = element("div"); passwordAction.className = "field-action"; passwordAction.append(passwordField.input, generate); passwordField.field.replaceChildren(passwordField.label, passwordAction);
-    const urlsField = textAreaField("Website addresses", existing?.type === "login" ? existing.urls.join("\n") : "", "https://example.com\nOne address per line"); urls = urlsField.input;
-    const notesField = textAreaField("Notes", existing?.type === "login" ? existing.notes : "", "Optional; avoid putting recovery secrets here"); notes = notesField.input;
-    form.append(passwordField.field, formField("Username or email", username), urlsField.field, notesField.field);
-  } else {
-    const contentField = textAreaField("Note content", existing?.type === "secure-note" ? existing.content : "", "Write a secure note", true); content = contentField.input;
-    const select = document.createElement("select"); select.id = nextId("format");
-    select.append(option("plain", "Plain text"), option("markdown", "Markdown")); select.value = existing?.type === "secure-note" ? existing.format : "plain"; format = select;
-    form.append(formField("Note format", select), contentField.field);
-  }
-  const tags = inputField("Tags", "text", existing?.tags.join(", ") ?? "", "work, personal").input;
-  const favorite = document.createElement("input"); favorite.type = "checkbox"; favorite.checked = existing?.favorite ?? false; favorite.id = nextId("favorite");
-  const favoriteLabel = document.createElement("label"); favoriteLabel.className = "form-field checkbox-field"; favoriteLabel.htmlFor = favorite.id; favoriteLabel.append(favorite, document.createTextNode("Mark as favorite"));
-  const save = button(existing ? "Save changes" : `Save ${type === "login" ? "login" : "note"}`, "primary-button"); save.type = "submit";
-  form.append(formField("Tags", tags), favoriteLabel, formActions(save));
-  const status = statusBox();
-  form.addEventListener("submit", (event) => void saveEditor(event, { existing, type, title: title.input, username, password, urls, notes, content, format, tags, favorite, status }));
-  mount([back, heading, element("p", "Fields are encrypted when saved. Passwords remain hidden in the vault list."), form, status]);
-}
-
-async function saveEditor(event: SubmitEvent, state: { existing?: VaultItem; type: "login" | "secure-note"; title: HTMLInputElement; username?: HTMLInputElement; password?: HTMLInputElement; urls?: HTMLTextAreaElement; notes?: HTMLTextAreaElement; content?: HTMLTextAreaElement; format?: HTMLSelectElement; tags: HTMLInputElement; favorite: HTMLInputElement; status: HTMLElement }): Promise<void> {
-  event.preventDefault();
-  const title = state.title.value.trim();
-  if (!title) { showStatus(state.status, "Enter a title so you can find this item later.", "error"); state.title.focus(); return; }
-  const tags = state.tags.value.split(",").map((tag) => tag.trim()).filter(Boolean);
-  const item = state.type === "login"
-    ? { type: "login", title, username: state.username!.value.trim(), password: state.password!.value, urls: state.urls!.value.split("\n").map((url) => url.trim()).filter(Boolean), notes: state.notes!.value, tags, favorite: state.favorite.checked }
-    : { type: "secure-note", title, content: state.content!.value, format: state.format!.value, tags, favorite: state.favorite.checked };
-  try {
-    if (state.existing) await message({ type: "UPDATE_ITEM", itemId: state.existing.id, item });
-    else await message({ type: "CREATE_ITEM", item });
-    announce(state.existing ? "Item updated." : "Item saved.");
-    await showView(current);
-  } catch {
-    showStatus(state.status, "This item could not be saved. Ensure website addresses start with http:// or https://.", "error");
-  }
-}
-
-function renderUnlock(hasVault: boolean, recovery = false): void {
-  const heading = headingFor(recovery ? "Recover vault" : hasVault ? "Unlock your vault" : "Create your local vault");
-  const lead = element("p", recovery ? "Use the recovery key that was shown when you created this vault." : hasVault ? "Your encrypted vault stays on this Firefox profile until you unlock it." : "Create a master password for a vault that stays encrypted in this Firefox profile."); lead.className = "lead";
-  const form = document.createElement("form"); form.className = "form-grid"; form.noValidate = true;
-  const secret = inputField(recovery ? "Recovery key" : "Master password", "password", "", recovery ? "Paste your recovery key" : "Use a unique, memorable passphrase", true);
-  secret.input.autocomplete = recovery ? "off" : hasVault ? "current-password" : "new-password";
-  form.append(secret.field);
-  let confirmation: HTMLInputElement | undefined;
-  if (!hasVault && !recovery) { confirmation = inputField("Confirm master password", "password", "", "Type it again", true).input; confirmation.autocomplete = "new-password"; form.append(formField("Confirm master password", confirmation)); }
-  const submit = button(recovery ? "Recover and unlock" : hasVault ? "Unlock vault" : "Create vault", "primary-button"); submit.type = "submit";
-  const alternate = hasVault ? button(recovery ? "Use master password instead" : "Use recovery key instead", "text-button") : undefined;
-  if (alternate) { alternate.type = "button"; alternate.addEventListener("click", () => renderUnlock(hasVault, !recovery)); }
-  const status = statusBox();
-  form.append(formActions(...[submit, alternate].filter((action): action is HTMLButtonElement => action !== undefined)));
-  form.addEventListener("submit", (event) => void unlockOrCreate(event, { hasVault, recovery, secret: secret.input, confirmation, status }));
-  mount([heading, lead, form, status]);
-}
-
-async function unlockOrCreate(event: SubmitEvent, state: { hasVault: boolean; recovery: boolean; secret: HTMLInputElement; confirmation?: HTMLInputElement; status: HTMLElement }): Promise<void> {
-  event.preventDefault();
-  if (!state.secret.value) { showStatus(state.status, "Enter the required secret to continue.", "error"); state.secret.focus(); return; }
-  if (!state.hasVault && state.secret.value !== state.confirmation?.value) { showStatus(state.status, "The master password confirmation does not match.", "error"); state.confirmation?.focus(); return; }
-  try {
-    const response = await message<{ recoveryKey?: string }>(state.recovery ? { type: "RECOVER", recoveryKey: state.secret.value } : state.hasVault ? { type: "UNLOCK", masterPassword: state.secret.value } : { type: "CREATE_VAULT", masterPassword: state.secret.value });
-    state.secret.value = ""; if (state.confirmation) state.confirmation.value = "";
-    if (response.recoveryKey) { renderRecoveryKey(response.recoveryKey); return; }
-    announce("Vault unlocked."); await showView("items");
-  } catch {
-    state.secret.value = ""; showStatus(state.status, "Unable to continue. Check your input without sharing it.", "error");
-  }
-}
-
-function renderRecoveryKey(key: string): void {
-  const heading = headingFor("Save your recovery key");
-  const warning = element("p", "This key is shown once. Store it somewhere safe and separate from your master password. Anyone holding it can unlock this vault."); warning.className = "progressive-warning";
-  const code = element("code", key); code.className = "recovery-key";
-  const copy = button("Copy recovery key", "secondary-button"); copy.addEventListener("click", () => void copyText(key, "Recovery key copied to your clipboard."));
-  const continueButton = button("I saved it — open vault", "primary-button"); continueButton.addEventListener("click", () => renderConnectDrivePrompt());
-  mount([heading, warning, code, formActions(copy, continueButton)]);
-}
-
-function renderConnectDrivePrompt(): void {
-  const heading = headingFor("Connect Google Drive");
-  const lead = element("p", "Connect Google Drive to access this vault on your other devices. Only encrypted data is ever stored there — you can also skip this and stay local-only."); lead.className = "lead";
-  const status = statusBox();
-  const connect = button("Connect Google Drive", "primary-button");
-  const skip = button("Skip for now", "text-button");
-  connect.addEventListener("click", () => void (async () => {
-    connect.disabled = true; skip.disabled = true;
-    try { await message({ type: "CONNECT_DRIVE" }); announce("Google Drive connected."); } catch { showStatus(status, "Could not connect Google Drive. You can try again later in Settings.", "error"); }
-    await showView("items");
-  })());
-  skip.addEventListener("click", () => void showView("items"));
-  mount([heading, lead, formActions(skip, connect), status]);
-}
+$<HTMLButtonElement>("#drive-connect-button").addEventListener("click", async () => {
+  try { await request("CONNECT_DRIVE"); announce("Google Drive connected."); } catch (error) { announce(error instanceof Error ? error.message : "Could not connect Google Drive.", true); }
+  await refreshSyncState();
+});
+$<HTMLButtonElement>("#drive-sync-button").addEventListener("click", async () => {
+  try { await request("SYNC_NOW"); announce("Vault synced."); } catch (error) { announce(error instanceof Error ? error.message : "Sync failed.", true); }
+  await refreshSyncState();
+});
 
 const ONBOARDING_STEPS = [
-  { title: "Your vault stays on this device", body: "Everything you save is encrypted locally with a key only you hold. Nothing is readable without your master password." },
-  { title: "Create a master password to unlock it", body: "Your master password never leaves this device. Choose a long, unique passphrase — it's the only way to unlock your vault." },
-  { title: "Connect Google Drive to use it everywhere", body: "Connecting Google Drive lets this vault follow you to your other devices. Only encrypted data is ever stored there — you can also skip this and stay local-only." }
+  { icon: "⌑", eyebrow: "STEP 1 OF 3", title: "Your vault stays on this device", body: "Everything you save is encrypted locally with a key only you hold. Nothing is readable without your master password." },
+  { icon: "🔑", eyebrow: "STEP 2 OF 3", title: "Create a master password to unlock it", body: "Your master password never leaves this device. Choose a long, unique passphrase — it's the only way to unlock your vault." },
+  { icon: "☁", eyebrow: "STEP 3 OF 3", title: "Connect Google Drive to use it everywhere", body: "Connecting Google Drive lets this vault follow you to your other devices. Only encrypted data is ever stored there — you can also skip this and stay local-only." }
 ] as const;
 let onboardingStep = 0;
-function renderOnboarding(): void {
+function renderOnboardingStep(): void {
   const step = ONBOARDING_STEPS[onboardingStep]!;
-  const heading = headingFor(step.title);
-  const lead = element("p", step.body); lead.className = "lead";
-  const dots = element("div"); dots.className = "onboarding-dots";
-  ONBOARDING_STEPS.forEach((_, index) => { const dot = element("span"); dot.className = index === onboardingStep ? "dot active" : "dot"; dots.append(dot); });
-  const next = button(onboardingStep === ONBOARDING_STEPS.length - 1 ? "Get started" : "Next", "primary-button");
-  const skip = button("Skip", "text-button");
-  next.addEventListener("click", () => { if (onboardingStep === ONBOARDING_STEPS.length - 1) { void finishOnboarding(); return; } onboardingStep++; renderOnboarding(); });
-  skip.addEventListener("click", () => void finishOnboarding());
-  lockButton.hidden = true;
-  const nav = document.querySelector<HTMLElement>(".view-nav"); if (nav) nav.hidden = true;
-  mount([heading, lead, dots, formActions(skip, next)]);
+  $<HTMLElement>("#onboarding-icon").textContent = step.icon;
+  $<HTMLElement>("#onboarding-eyebrow").textContent = step.eyebrow;
+  $<HTMLElement>("#onboarding-title").textContent = step.title;
+  $<HTMLElement>("#onboarding-body").textContent = step.body;
+  document.querySelectorAll<HTMLElement>(".onboarding-dots .dot").forEach((dot, index) => dot.classList.toggle("active", index === onboardingStep));
+  $<HTMLButtonElement>("#onboarding-next").textContent = onboardingStep === ONBOARDING_STEPS.length - 1 ? "Get started" : "Next";
 }
-async function finishOnboarding(): Promise<void> {
+async function completeOnboarding(): Promise<void> {
   await browser.storage.local.set({ onboardingComplete: true });
-  const nav = document.querySelector<HTMLElement>(".view-nav"); if (nav) nav.hidden = false;
-  await showView("items");
+  let hasVault = false;
+  try { hasVault = (await request<{ hasVault: boolean }>("GET_STATUS")).hasVault; } catch { /* fall back to auth-choice if status is unavailable */ }
+  showScreen(hasVault ? "app-content" : "auth-choice-view");
 }
+$<HTMLButtonElement>("#onboarding-next").addEventListener("click", () => { if (onboardingStep === ONBOARDING_STEPS.length - 1) { void completeOnboarding(); return; } onboardingStep++; renderOnboardingStep(); });
+$<HTMLButtonElement>("#onboarding-skip").addEventListener("click", () => void completeOnboarding());
 
-function renderGenerator(): void {
-  const heading = headingFor("Password generator");
-  const lead = element("p", "Generate a strong password locally. It is not saved unless you add it to a login."); lead.className = "lead";
-  const length = document.createElement("input"); length.type = "range"; length.min = "8"; length.max = "128"; length.value = "20"; length.id = nextId("length");
-  const lengthValue = document.createElement("output"); lengthValue.textContent = "20 characters"; lengthValue.setAttribute("for", length.id);
-  length.addEventListener("input", () => { lengthValue.textContent = `${length.value} characters`; });
-  const generate = button("Generate password", "primary-button");
-  const result = document.createElement("input"); result.type = "password"; result.readOnly = true; result.placeholder = "Your generated password will appear here"; result.setAttribute("aria-label", "Generated password, hidden");
-  const reveal = button("Reveal", "secondary-button"); reveal.disabled = true;
-  const copy = button("Copy", "secondary-button"); copy.disabled = true;
-  const use = button("Use in a new login", "secondary-button"); use.disabled = true;
-  generate.addEventListener("click", async () => {
-    const response = await message<{ password: string }>({ type: "GENERATE_PASSWORD", length: Number(length.value) });
-    result.value = response.password; reveal.disabled = false; copy.disabled = false; use.disabled = false; announce("New password generated and hidden.");
-  });
-  reveal.addEventListener("click", () => { const hidden = result.type === "password"; result.type = hidden ? "text" : "password"; reveal.textContent = hidden ? "Hide" : "Reveal"; });
-  copy.addEventListener("click", () => void copyText(result.value, "Generated password copied to your clipboard."));
-  use.addEventListener("click", () => renderEditor(undefined, "login", result.value));
-  const output = element("div"); output.className = "form-grid"; output.append(formField("Length", length), lengthValue, generate, formField("Generated password", result), formActions(reveal, copy, use));
-  mount([heading, lead, output]);
-}
-
-function renderTransfer(): void {
-  const heading = headingFor("Import & export");
-  const lead = element("p", "Transfer data deliberately. Imports are reviewed before saving; exports never leave this extension unless you download them."); lead.className = "lead";
-  const importButton = button("Import CSV", "primary-button"); importButton.addEventListener("click", renderImport);
-  const backupButton = button("Download encrypted backup", "secondary-button"); backupButton.addEventListener("click", () => void exportEncryptedBackup(backupButton));
-  const plaintextButton = button("Export plaintext with safeguards", "text-button"); plaintextButton.addEventListener("click", renderPlaintextExport);
-  const backupNote = element("p", "Encrypted backup is safe to store as a file, but restore is not enabled yet. It does not contain readable passwords."); backupNote.className = "muted";
-  const divider = document.createElement("hr"); divider.className = "section-divider";
-  mount([heading, lead, formActions(importButton, backupButton), backupNote, divider, plaintextButton]);
-}
-
-function renderImport(): void {
-  const back = button("← Back to transfer", "text-button"); back.addEventListener("click", renderTransfer);
-  const heading = headingFor("Import CSV");
-  const lead = element("p", "Choose a CSV export from a password manager. The file is parsed locally and you choose exactly what to import."); lead.className = "lead";
-  const file = document.createElement("input"); file.type = "file"; file.accept = ".csv,text/csv"; file.className = "file-input"; file.id = nextId("import-file");
-  const field = formField("CSV file", file);
-  const status = statusBox();
-  file.addEventListener("change", () => void previewImport(file, status));
-  mount([back, heading, lead, field, status]);
-}
-
-async function previewImport(fileInput: HTMLInputElement, status: HTMLElement): Promise<void> {
-  const file = fileInput.files?.[0]; if (!file) return;
-  if (file.size > 5_000_000) { showStatus(status, "Choose a CSV file smaller than 5 MB.", "error"); return; }
+$<HTMLButtonElement>("#auth-google").addEventListener("click", async () => {
+  const trigger = $<HTMLButtonElement>("#auth-google");
+  const authStatus = $<HTMLElement>("#auth-status");
+  trigger.disabled = true;
+  authStatus.textContent = "";
+  authStatus.classList.remove("error");
   try {
-    const csv = await file.text();
-    const preview = await message<{ rows: Array<{ title: string; username: string; urls: string[] }>; invalidRows: number[]; duplicates: number[] }>({ type: "PREVIEW_CSV_IMPORT", csv });
-    renderImportPreview(csv, preview);
-  } catch {
-    showStatus(status, "We could not read that CSV. It needs title/name, username, and password columns.", "error");
+    await request("CONNECT_DRIVE");
+    syncIntent = true;
+    driveAlreadyConnected = true;
+    showScreen("app-content");
+  } catch (error) {
+    authStatus.textContent = error instanceof Error ? error.message : "Could not connect Google. Try again or choose another option.";
+    authStatus.classList.add("error");
+  } finally {
+    trigger.disabled = false;
+  }
+});
+$<HTMLButtonElement>("#auth-email").addEventListener("click", () => { setEmailAuthMode("signin"); showScreen("email-auth-view"); });
+$<HTMLButtonElement>("#auth-local").addEventListener("click", () => { syncIntent = false; showScreen("app-content"); });
+$<HTMLButtonElement>("#email-auth-back").addEventListener("click", () => showScreen("auth-choice-view"));
+
+function setEmailAuthMode(mode: "signin" | "signup"): void {
+  const signin = mode === "signin";
+  const signinTab = $<HTMLButtonElement>("#tab-signin");
+  const signupTab = $<HTMLButtonElement>("#tab-signup");
+  signinTab.classList.toggle("active", signin);
+  signinTab.setAttribute("aria-selected", String(signin));
+  signupTab.classList.toggle("active", !signin);
+  signupTab.setAttribute("aria-selected", String(!signin));
+  $<HTMLFormElement>("#signin-form").hidden = !signin;
+  $<HTMLFormElement>("#signup-form").hidden = signin;
+  $<HTMLElement>("#email-auth-heading").textContent = signin ? "Sign in to XooVault" : "Create your XooVault account";
+  $<HTMLElement>("#email-auth-status").textContent = "";
+}
+$<HTMLButtonElement>("#tab-signin").addEventListener("click", () => setEmailAuthMode("signin"));
+$<HTMLButtonElement>("#tab-signup").addEventListener("click", () => setEmailAuthMode("signup"));
+
+$<HTMLFormElement>("#signin-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const form = new FormData(event.currentTarget as HTMLFormElement);
+  const emailStatus = $<HTMLElement>("#email-auth-status");
+  emailStatus.classList.remove("error");
+  try {
+    await request("SIGN_IN", { email: form.get("email"), password: form.get("password") });
+    syncIntent = true;
+    showScreen("app-content");
+  } catch (error) {
+    emailStatus.textContent = error instanceof Error ? error.message : "Sign-in failed. Check your email and password.";
+    emailStatus.classList.add("error");
+  }
+});
+$<HTMLFormElement>("#signup-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const form = new FormData(event.currentTarget as HTMLFormElement);
+  const emailStatus = $<HTMLElement>("#email-auth-status");
+  emailStatus.classList.remove("error");
+  try {
+    await request("SIGN_UP", { username: form.get("username"), email: form.get("email"), password: form.get("password") });
+    syncIntent = true;
+    showScreen("app-content");
+  } catch (error) {
+    emailStatus.textContent = error instanceof Error ? error.message : "Could not create that account.";
+    emailStatus.classList.add("error");
+  }
+});
+
+function setHasVault(hasVault: boolean): void {
+  const unlockForm = $<HTMLFormElement>("#unlock-form");
+  const recoveryDetails = $<HTMLDetailsElement>("#recovery-details");
+  const createDetails = $<HTMLDetailsElement>("#create-details");
+  const createSummary = $<HTMLElement>("#create-summary");
+  unlockForm.hidden = !hasVault;
+  recoveryDetails.hidden = !hasVault;
+  createDetails.open = !hasVault;
+  createSummary.hidden = !hasVault;
+  $<HTMLElement>("#access-heading").textContent = hasVault ? "Unlock your vault" : "Create your vault";
+  if (!hasVault) $<HTMLInputElement>("#create-password").focus();
+}
+function setPanel(view: string): void {
+  document.querySelectorAll<HTMLButtonElement>("[role=tab]").forEach((tab) => {
+    const active = tab.dataset.view === view;
+    tab.classList.toggle("active", active); tab.setAttribute("aria-selected", String(active)); tab.tabIndex = active ? 0 : -1;
+  });
+  document.querySelectorAll<HTMLElement>("[role=tabpanel]").forEach((panel) => { panel.hidden = panel.id !== `panel-${view}`; });
+  if (view === "vault") $<HTMLInputElement>("#search").focus();
+}
+function titleCase(type: ItemType): string { return type === "login" ? "Login" : "Secure note"; }
+function displayTags(item: Pick<ItemSummary, "type" | "tags" | "favorite">): string { return [titleCase(item.type), item.favorite ? "★ Favorite" : "", ...item.tags.slice(0, 2)].filter(Boolean).join(" · "); }
+function matchesQuery(item: ItemSummary, query: string): boolean {
+  const needle = query.trim().toLowerCase();
+  if (!needle) return true;
+  if (item.title.toLowerCase().includes(needle)) return true;
+  if (item.tags.some((tag) => tag.toLowerCase().includes(needle))) return true;
+  return typeof item.username === "string" && item.username.toLowerCase().includes(needle);
+}
+
+async function refreshItems(query = ""): Promise<void> {
+  const listed = (await request<ItemSummary[]>("LIST_ITEMS")).filter((item) => matchesQuery(item, query));
+  items.replaceChildren(); emptyState.hidden = listed.length > 0;
+  for (const item of listed) {
+    const row = document.createElement("li"); row.className = "item-row";
+    const open = document.createElement("button"); open.type = "button"; open.className = "item-open"; open.setAttribute("aria-label", `View ${item.title}`);
+    const title = document.createElement("span"); title.className = "item-title"; title.textContent = item.title;
+    const meta = document.createElement("span"); meta.className = "item-meta"; meta.textContent = displayTags(item);
+    open.append(title, meta); open.addEventListener("click", () => void openDetail(item.id));
+    const actions = document.createElement("div"); actions.className = "item-actions";
+    if (item.type === "login") { const fill = document.createElement("button"); fill.className = "button secondary"; fill.type = "button"; fill.textContent = "Autofill"; fill.setAttribute("aria-label", `Autofill ${item.title} on this page`); fill.addEventListener("click", () => void fillItem(item.id)); actions.append(fill); }
+    const more = document.createElement("button"); more.className = "button quiet"; more.type = "button"; more.textContent = "Details"; more.addEventListener("click", () => void openDetail(item.id)); actions.append(more);
+    row.append(open, actions); items.append(row);
   }
 }
-
-function renderImportPreview(csv: string, preview: { rows: Array<{ title: string; username: string; urls: string[] }>; invalidRows: number[]; duplicates: number[] }): void {
-  const back = button("← Choose another file", "text-button"); back.addEventListener("click", renderImport);
-  const heading = headingFor("Review import");
-  const summary = element("p", `${preview.rows.length} valid login${preview.rows.length === 1 ? "" : "s"} found. ${preview.duplicates.length} may duplicate an existing item. ${preview.invalidRows.length} row${preview.invalidRows.length === 1 ? " was" : "s were"} skipped as invalid.`); summary.className = "lead";
-  const list = element("div"); list.className = "check-list";
-  const selected: HTMLInputElement[] = [];
-  preview.rows.forEach((row, index) => {
-    const checkbox = document.createElement("input"); checkbox.type = "checkbox"; checkbox.checked = true; checkbox.id = nextId("import-row"); selected.push(checkbox);
-    const label = document.createElement("label"); label.htmlFor = checkbox.id; label.append(checkbox, document.createTextNode(`${row.title} — ${row.username || "no username"}${row.urls[0] ? ` (${row.urls[0]})` : ""}`)); list.append(label);
-  });
-  const duplicate = document.createElement("select"); duplicate.append(option("skip", "Skip duplicates"), option("create", "Import duplicates too"));
-  const importButton = button("Import selected", "primary-button");
-  const status = statusBox();
-  importButton.addEventListener("click", async () => {
-    const rows = selected.flatMap((checkbox, index) => checkbox.checked ? [index] : []);
-    if (!rows.length) { showStatus(status, "Select at least one login to import.", "error"); return; }
-    importButton.disabled = true;
-    try { const result = await message<{ imported: number }>({ type: "IMPORT_CSV", csv, selectedRows: rows, duplicateAction: duplicate.value as "skip" | "create" }); announce(`${result.imported} login${result.imported === 1 ? "" : "s"} imported.`); await showView("items"); } catch { showStatus(status, "Import could not complete. Your existing vault items were left unchanged.", "error"); importButton.disabled = false; }
-  });
-  mount([back, heading, summary, list, formField("Duplicate handling", duplicate), formActions(importButton), status]);
+async function inspectPage(): Promise<void> {
+  const context = await request<{ origin: string; hasUsernameField: boolean; hasPasswordField: boolean; topLevel: boolean } | null>("GET_ACTIVE_PAGE");
+  if (context?.topLevel && context.hasPasswordField) { pageHeading.textContent = `Ready for ${context.origin}`; pageStatus.textContent = "Select a matching login and explicitly choose Autofill. Forms are never submitted."; }
+  else { pageHeading.textContent = "No eligible sign-in form"; pageStatus.textContent = "Autofill requires a top-level page with a password field."; }
 }
-
-function renderPlaintextExport(): void {
-  const back = button("← Back to transfer", "text-button"); back.addEventListener("click", renderTransfer);
-  const heading = headingFor("Plaintext export");
-  const warning = element("p", "Plaintext exports can expose every stored secret. Only continue if you understand where the downloaded file will be stored and who can access it."); warning.className = "progressive-warning";
-  const format = document.createElement("select"); format.append(option("csv", "CSV"), option("json", "JSON"));
-  const confirm = document.createElement("input"); confirm.type = "checkbox"; confirm.id = nextId("plaintext-confirm");
-  const confirmLabel = document.createElement("label"); confirmLabel.className = "form-field checkbox-field"; confirmLabel.htmlFor = confirm.id; confirmLabel.append(confirm, document.createTextNode("I understand this file will contain readable passwords."));
-  const download = button("Download plaintext export", "danger-button"); download.disabled = true;
-  confirm.addEventListener("change", () => { download.disabled = !confirm.checked; });
-  const status = statusBox();
-  download.addEventListener("click", async () => { try { const exported = await message<{ content: string; kind: "csv" | "json" }>({ type: "EXPORT_PLAINTEXT", kind: format.value as "csv" | "json", confirmed: true }); downloadText(exported.content, `xoovault-plaintext-export.${exported.kind}`, exported.kind === "csv" ? "text/csv" : "application/json"); showStatus(status, "Plaintext export downloaded. Delete it when you no longer need it.", "success"); } catch { showStatus(status, "Plaintext export requires a recent vault unlock. Lock and unlock the vault, then try again.", "error"); } });
-  mount([back, heading, warning, formField("Format", format), confirmLabel, formActions(download), status]);
+async function fillItem(id: string): Promise<void> {
+  try {
+    const [tab] = await browser.tabs.query({ active: true, currentWindow: true });
+    if (typeof tab?.id !== "number") throw new Error("No active tab was found.");
+    await request("AUTOFILL_SELECTED", { tabId: tab.id, itemId: id });
+    const text = "Selected login filled. The form was not submitted.";
+    pageStatus.textContent = text; announce(text);
+  } catch (error) { announce(error instanceof Error ? error.message : "Autofill failed.", true); }
 }
-
-async function exportEncryptedBackup(source: HTMLButtonElement): Promise<void> {
-  source.disabled = true;
-  try { const backup = await message<unknown>({ type: "EXPORT_ENCRYPTED_BACKUP" }); downloadText(JSON.stringify(backup, null, 2), "xoovault-encrypted-backup.json", "application/json"); announce("Encrypted backup downloaded."); } catch { announce("Unable to create encrypted backup."); } finally { source.disabled = false; }
+function addDetail(label: string, value: string | Node): void {
+  const content = $<HTMLDListElement>("#detail-content"); const term = document.createElement("dt"); term.textContent = label; const definition = document.createElement("dd"); if (typeof value === "string") definition.textContent = value || "—"; else definition.append(value); content.append(term, definition);
 }
-
-function renderSettings(status: VaultStatus): void {
-  const heading = headingFor("Settings");
-  const lead = element("p", "Adjust local behavior. Sync requires separate authorization and remains disabled until you initiate it."); lead.className = "lead";
-  const form = document.createElement("form"); form.className = "form-grid";
-  const minutes = inputField("Auto-lock after minutes", "number", String(status.settings.autoLockMinutes), "1–1440", true); minutes.input.min = "1"; minutes.input.max = "1440"; minutes.input.inputMode = "numeric";
-  const client = inputField("Google public OAuth client ID (optional)", "text", status.settings.googleOAuthClientId, "…apps.googleusercontent.com");
-  const save = button("Save settings", "primary-button"); save.type = "submit";
-  const result = statusBox();
-  form.append(minutes.field, client.field, formActions(save));
-  form.addEventListener("submit", (event) => void saveSettings(event, minutes.input, client.input, result));
-  mount([heading, lead, form, result, ...renderSyncSection(status)]);
+function secretControl(secret: string, label: string): HTMLElement {
+  const line = document.createElement("div"); line.className = "secret-line"; const output = document.createElement("output"); output.textContent = "••••••••••••"; output.setAttribute("aria-label", `${label} hidden`); const reveal = document.createElement("button"); reveal.type = "button"; reveal.className = "button quiet"; reveal.textContent = "Reveal"; reveal.setAttribute("aria-pressed", "false"); reveal.addEventListener("click", () => { const visible = reveal.getAttribute("aria-pressed") === "true"; output.textContent = visible ? "••••••••••••" : secret; output.setAttribute("aria-label", visible ? `${label} hidden` : `${label} revealed`); reveal.textContent = visible ? "Reveal" : "Hide"; reveal.setAttribute("aria-pressed", String(!visible)); }); const copy = document.createElement("button"); copy.type = "button"; copy.className = "button icon-button"; copy.textContent = "⧉"; copy.setAttribute("aria-label", `Copy ${label}`); copy.addEventListener("click", () => void copyText(secret, `${label} copied to clipboard.`)); line.append(output, reveal, copy); return line;
 }
-
-function renderSyncSection(status: VaultStatus): Node[] {
-  const heading = headingFor("Google Drive sync");
-  const lastSynced = status.lastSyncedAt ? new Date(status.lastSyncedAt).toLocaleTimeString() : null;
-  const summaryText = !status.driveConnected
-    ? "Not connected — your vault stays on this device only."
-    : status.syncStatus === "syncing" ? "Syncing…"
-    : status.syncStatus === "error" ? "Last sync failed. Your local vault is unaffected."
-    : lastSynced ? `Connected · last synced ${lastSynced}` : "Connected · not yet synced";
-  const summary = element("p", summaryText); summary.className = "status";
-  const syncStatusBox = statusBox();
-  const action = status.driveConnected ? button("Sync now", "secondary-button") : button("Connect Google Drive", "primary-button");
-  action.addEventListener("click", () => void (async () => {
-    action.disabled = true;
-    try { await message({ type: status.driveConnected ? "SYNC_NOW" : "CONNECT_DRIVE" }); announce(status.driveConnected ? "Vault synced." : "Google Drive connected."); await showView("settings"); }
-    catch { showStatus(syncStatusBox, status.driveConnected ? "Sync failed." : "Could not connect Google Drive.", "error"); action.disabled = false; }
-  })());
-  return [heading, summary, formActions(action), syncStatusBox];
+async function openDetail(id: string): Promise<void> {
+  try { selectedItem = await request<VaultItem>("GET_ITEM", { itemId: id }); const item = selectedItem; $<HTMLElement>("#detail-kicker").textContent = titleCase(item.type).toUpperCase(); $<HTMLElement>("#detail-title").textContent = item.title; const content = $<HTMLDListElement>("#detail-content"); content.replaceChildren(); addDetail("Type", titleCase(item.type)); if (item.type === "login") { addDetail("Username", item.username); addDetail("Password", secretControl(item.password, "Password")); addDetail("Website", item.urls.join("\n")); addDetail("Notes", item.notes); } else { addDetail("Note", secretControl(item.content, "Secure note")); addDetail("Format", item.format === "markdown" ? "Markdown" : "Plain text"); } addDetail("Tags", item.tags.join(", ")); addDetail("Favorite", item.favorite ? "Yes" : "No"); detail.showModal(); $<HTMLButtonElement>("#close-detail").focus(); } catch (error) { announce(error instanceof Error ? error.message : "Unable to open item.", true); }
 }
-
-async function saveSettings(event: SubmitEvent, minutes: HTMLInputElement, client: HTMLInputElement, status: HTMLElement): Promise<void> {
-  event.preventDefault(); const value = Number(minutes.value);
-  if (!Number.isInteger(value) || value < 1 || value > 1440) { showStatus(status, "Enter a whole number from 1 to 1440 minutes.", "error"); minutes.focus(); return; }
-  try { await message({ type: "SET_AUTO_LOCK_MINUTES", minutes: value }); await message({ type: "SET_GOOGLE_OAUTH_CLIENT_ID", clientId: client.value.trim() }); showStatus(status, "Settings saved. OAuth is not enabled until authorization is deliberately started.", "success"); } catch { showStatus(status, "Settings could not be saved.", "error"); }
+function setEditorType(type: ItemType): void {
+  const login = type === "login"; $<HTMLElement>("#login-fields").hidden = !login; $<HTMLElement>("#note-fields").hidden = login; $<HTMLElement>("#notes-label").hidden = !login; $<HTMLTextAreaElement>("#item-notes").hidden = !login; $<HTMLInputElement>("#item-password").required = login; $<HTMLInputElement>("#item-url").required = login; $<HTMLTextAreaElement>("#item-content").required = !login;
 }
-
-async function autofill(itemId: string, source: HTMLButtonElement): Promise<void> {
-  source.disabled = true;
-  try { const [tab] = await browser.tabs.query({ active: true, currentWindow: true }); if (typeof tab?.id !== "number") throw new Error("No active tab"); await message({ type: "AUTOFILL_SELECTED", tabId: tab.id, itemId }); announce("Autofill requested for this page."); } catch { announce("Autofill was not performed. This login must match the active HTTPS host exactly."); } finally { source.disabled = false; }
+function openEditor(item?: VaultItem): void {
+  const form = $<HTMLFormElement>("#item-form"); form.reset(); $<HTMLElement>("#form-error").hidden = true; const type = item?.type ?? "login"; $<HTMLSelectElement>("#item-type").value = type; $<HTMLInputElement>("#edit-id").value = item?.id ?? ""; $<HTMLElement>("#editor-kicker").textContent = item ? "EDIT ITEM" : "NEW ITEM"; $<HTMLElement>("#editor-title").textContent = item ? `Edit ${titleCase(type).toLowerCase()}` : `Add a ${titleCase(type).toLowerCase()}`; $<HTMLInputElement>("#item-title").value = item?.title ?? ""; $<HTMLInputElement>("#item-tags").value = item?.tags.join(", ") ?? ""; $<HTMLInputElement>("#item-favorite").checked = item?.favorite ?? false;
+  if (item?.type === "login") { $<HTMLInputElement>("#item-username").value = item.username; $<HTMLInputElement>("#item-password").value = item.password; $<HTMLInputElement>("#item-url").value = item.urls[0] ?? ""; $<HTMLTextAreaElement>("#item-notes").value = item.notes; }
+  if (item?.type === "secure-note") { $<HTMLTextAreaElement>("#item-content").value = item.content; $<HTMLSelectElement>("#item-format").value = item.format; }
+  setEditorType(type); editor.showModal(); $<HTMLInputElement>("#item-title").focus();
 }
+async function copyText(value: string, confirmation: string): Promise<void> { try { await navigator.clipboard.writeText(value); announce(confirmation); } catch { announce("Clipboard access was blocked. Select and copy the value manually.", true); } }
+function download(contents: string, type: string, name: string): void { const blob = new Blob([contents], { type }); const anchor = document.createElement("a"); const url = URL.createObjectURL(blob); anchor.href = url; anchor.download = name; anchor.click(); window.setTimeout(() => URL.revokeObjectURL(url), 0); }
 
-async function deleteItem(item: VaultItem): Promise<void> {
-  if (!confirm(`Delete “${item.title}”? This removes it from this local vault.`)) return;
-  try { await message({ type: "DELETE_ITEM", itemId: item.id }); announce("Item deleted."); await showView(current); } catch { announce("This item could not be deleted."); }
-}
+$<HTMLFormElement>("#create-form").addEventListener("submit", async (event) => { event.preventDefault(); const form = new FormData(event.currentTarget as HTMLFormElement); try { const result = await request<{ recoveryKey: string }>("CREATE_VAULT", { masterPassword: form.get("masterPassword") }); recoveryOutput.hidden = false; recoveryOutput.textContent = `Save this recovery key in a secure place now. It will not be shown again: ${result.recoveryKey}`; setHasVault(true); setUnlocked(true); await refreshItems(); await inspectPage(); announce("Vault created and unlocked."); if (syncIntent && !driveAlreadyConnected) { try { await request("CONNECT_DRIVE"); driveAlreadyConnected = true; } catch { /* connecting Drive is optional; the vault stays fully usable locally */ } } await refreshSyncState(); } catch (error) { announce(error instanceof Error ? error.message : "Create vault failed.", true); } });
+$<HTMLFormElement>("#unlock-form").addEventListener("submit", async (event) => { event.preventDefault(); try { await request("UNLOCK", { masterPassword: new FormData(event.currentTarget as HTMLFormElement).get("masterPassword") }); setUnlocked(true); await refreshItems(); await inspectPage(); announce("Vault unlocked."); } catch { announce("Unlock failed. Check the master password or recovery key.", true); } });
+$<HTMLFormElement>("#recovery-form").addEventListener("submit", async (event) => { event.preventDefault(); try { await request("RECOVER", { recoveryKey: new FormData(event.currentTarget as HTMLFormElement).get("recoveryKey") }); setUnlocked(true); await refreshItems(); await inspectPage(); announce("Vault unlocked with recovery key."); } catch { announce("Recovery unlock failed.", true); } });
+$<HTMLButtonElement>("#lock-button").addEventListener("click", async () => { await request("LOCK"); setUnlocked(false); items.replaceChildren(); announce("Vault locked; decrypted state was cleared."); });
+document.querySelectorAll<HTMLButtonElement>("[role=tab]").forEach((tab) => { tab.addEventListener("click", () => setPanel(tab.dataset.view ?? "vault")); tab.addEventListener("keydown", (event) => { if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return; const tabs = [...document.querySelectorAll<HTMLButtonElement>("[role=tab]")]; const index = tabs.indexOf(tab); const next = tabs[(index + (event.key === "ArrowRight" ? 1 : tabs.length - 1)) % tabs.length]; if (next) { next.focus(); next.click(); } }); });
+$<HTMLInputElement>("#search").addEventListener("input", (event) => void refreshItems((event.currentTarget as HTMLInputElement).value));
+$<HTMLButtonElement>("#new-login").addEventListener("click", () => openEditor()); $<HTMLButtonElement>("#empty-new-login").addEventListener("click", () => openEditor());
+$<HTMLSelectElement>("#item-type").addEventListener("change", (event) => setEditorType((event.currentTarget as HTMLSelectElement).value as ItemType));
+$<HTMLButtonElement>("#close-editor").addEventListener("click", () => editor.close()); $<HTMLButtonElement>("#cancel-editor").addEventListener("click", () => editor.close()); $<HTMLButtonElement>("#close-detail").addEventListener("click", () => detail.close());
+$<HTMLButtonElement>("#reveal-editor-password").addEventListener("click", () => { const input = $<HTMLInputElement>("#item-password"); const visible = input.type === "text"; input.type = visible ? "password" : "text"; $<HTMLButtonElement>("#reveal-editor-password").textContent = visible ? "Reveal" : "Hide"; });
+$<HTMLFormElement>("#item-form").addEventListener("submit", async (event) => { event.preventDefault(); const form = new FormData(event.currentTarget as HTMLFormElement); const type = form.get("type") as ItemType; const id = $<HTMLInputElement>("#edit-id").value; const common = { title: form.get("title"), tags: tags(form.get("tags")), favorite: form.get("favorite") === "on" }; const error = $<HTMLElement>("#form-error"); try { const item = type === "login" ? { type, ...common, username: form.get("username"), password: form.get("password"), urls: [form.get("url")], notes: form.get("notes") } : { type, ...common, content: form.get("content"), format: form.get("format") }; if (id) await request("UPDATE_ITEM", { itemId: id, item }); else await request("CREATE_ITEM", { item }); editor.close(); await refreshItems($<HTMLInputElement>("#search").value); announce(id ? "Item updated and encrypted locally." : "Item encrypted locally."); } catch (cause) { error.hidden = false; error.textContent = cause instanceof Error ? cause.message : "Unable to save this item."; } });
+$<HTMLButtonElement>("#detail-edit").addEventListener("click", () => { if (!selectedItem) return; detail.close(); openEditor(selectedItem); });
+$<HTMLButtonElement>("#detail-delete").addEventListener("click", async () => { if (!selectedItem || !window.confirm(`Delete ${selectedItem.title}? This creates an encrypted tombstone.`)) return; try { await request("DELETE_ITEM", { itemId: selectedItem.id }); detail.close(); await refreshItems($<HTMLInputElement>("#search").value); announce("Item deleted as an encrypted tombstone."); } catch (error) { announce(error instanceof Error ? error.message : "Delete failed.", true); } });
+$<HTMLInputElement>("#generator-length").addEventListener("input", (event) => { $<HTMLOutputElement>("#generator-length-output").value = (event.currentTarget as HTMLInputElement).value; });
+document.querySelectorAll<HTMLInputElement>("input[name=generator-type]").forEach((radio) => radio.addEventListener("change", () => { const phrase = $<HTMLInputElement>("input[name=generator-type]:checked").value === "passphrase"; $<HTMLElement>("#password-options").hidden = phrase; $<HTMLInputElement>("#generator-length").min = phrase ? "3" : "4"; $<HTMLInputElement>("#generator-length").max = phrase ? "8" : "32"; $<HTMLInputElement>("#generator-length").value = phrase ? "4" : "20"; $<HTMLOutputElement>("#generator-length-output").value = $<HTMLInputElement>("#generator-length").value; }));
+$<HTMLButtonElement>("#generate-value").addEventListener("click", async () => { try { const length = Number($<HTMLInputElement>("#generator-length").value); const phrase = $<HTMLInputElement>("input[name=generator-type]:checked").value === "passphrase"; generatedValue = phrase ? (await request<{ password: string }>("GENERATE_PASSPHRASE", { options: { words: length, separator: "-", capitalize: false, includeDigit: true, includeSymbol: false } })).password : (await request<{ password: string }>("GENERATE_PASSWORD", { options: { length, uppercase: $<HTMLInputElement>("#option-uppercase").checked, lowercase: $<HTMLInputElement>("#option-lowercase").checked, numbers: $<HTMLInputElement>("#option-numbers").checked, symbols: $<HTMLInputElement>("#option-symbols").checked, minimumDigits: 2, minimumSymbols: 2 } })).password; $<HTMLOutputElement>("#generator-output").value = generatedValue; $<HTMLButtonElement>("#copy-generated").disabled = false; $<HTMLButtonElement>("#use-generated").disabled = false; announce("New value generated locally."); } catch (error) { announce(error instanceof Error ? error.message : "Generation failed.", true); } });
+$<HTMLButtonElement>("#copy-generated").addEventListener("click", () => void copyText(generatedValue, "Generated value copied to clipboard."));
+$<HTMLButtonElement>("#use-generated").addEventListener("click", () => { openEditor(); $<HTMLInputElement>("#item-password").value = generatedValue; });
+$<HTMLButtonElement>("#export-button").addEventListener("click", async () => { try { const backup = await request<unknown>("EXPORT_ENCRYPTED_BACKUP"); download(JSON.stringify(backup), "application/json", "xoovault-encrypted-backup.json"); announce("Encrypted backup downloaded."); } catch (error) { announce(error instanceof Error ? error.message : "Backup export failed.", true); } });
+$<HTMLButtonElement>("#export-csv").addEventListener("click", async () => { if (!window.confirm("This creates a plaintext CSV. Continue only if you will protect and delete it safely.")) return; try { const result = await request<{ content: string }>("EXPORT_PLAINTEXT", { kind: "csv", confirmed: true }); download(result.content, "text/csv", "xoovault-plaintext-export.csv"); announce("Plaintext CSV downloaded. Protect and delete it when finished."); } catch (error) { announce(error instanceof Error ? error.message : "CSV export failed.", true); } });
+$<HTMLButtonElement>("#import-csv").addEventListener("click", async () => { const source = $<HTMLTextAreaElement>("#csv-import").value; if (!$<HTMLInputElement>("#csv-confirm").checked) { announce("Review the import data and explicitly confirm before importing.", true); return; } try { const preview = await request<{ rows: unknown[] }>("PREVIEW_CSV_IMPORT", { csv: source }); const selectedRows = preview.rows.map((_, index) => index); const result = await request<{ imported: number }>("IMPORT_CSV", { csv: source, selectedRows, duplicateAction: "skip" }); await refreshItems(); announce(`Imported ${result.imported} login item(s).`); } catch (error) { announce(error instanceof Error ? error.message : "CSV import failed.", true); } });
+$<HTMLButtonElement>("#save-settings").addEventListener("click", async () => { const settingStatus = $<HTMLParagraphElement>("#settings-status"); try { await request("SET_AUTO_LOCK_MINUTES", { minutes: Number($<HTMLInputElement>("#auto-lock").value) }); settingStatus.textContent = "Saved locally; this setting is non-sensitive."; } catch { settingStatus.textContent = "Choose a whole number from 1 to 60 minutes."; } });
 
-async function lockVault(): Promise<void> { await message({ type: "LOCK" }); announce("Vault locked."); await showView("items"); }
-async function copyText(value: string, success: string): Promise<void> { try { await navigator.clipboard.writeText(value); announce(success); } catch { announce("Clipboard access was unavailable. Select the value and copy it manually."); } }
-async function message<T = unknown>(payload: unknown): Promise<T> { return browser.runtime.sendMessage(payload) as Promise<T>; }
-function downloadText(content: string, filename: string, type: string): void { const url = URL.createObjectURL(new Blob([content], { type: `${type};charset=utf-8` })); const link = document.createElement("a"); link.href = url; link.download = filename; link.click(); setTimeout(() => URL.revokeObjectURL(url), 0); }
-
-function mount(children: Node[]): void { view.replaceChildren(...children); setBusy(false); }
-function setBusy(value: boolean): void { view.setAttribute("aria-busy", String(value)); }
-function setNavigation(next: View): void { for (const button of navButtons) { const active = button.dataset.view === next; button.toggleAttribute("aria-current", active); } }
-function announce(text: string): void { liveStatus.textContent = ""; queueMicrotask(() => { liveStatus.textContent = text; }); }
-function headingFor(text: string): HTMLHeadingElement { const heading = document.createElement("h2"); heading.textContent = text; return heading; }
-function element(tag: string, text?: string): HTMLElement { const node = document.createElement(tag); if (text !== undefined) node.textContent = text; return node; }
-function button(text: string, className = "secondary-button"): HTMLButtonElement { const node = document.createElement("button"); node.type = "button"; node.textContent = text; node.className = className; return node; }
-function nextId(prefix: string): string { fieldCounter += 1; return `${prefix}-${fieldCounter}`; }
-function inputField(labelText: string, type: string, value: string, placeholder = "", requiredField = false): { field: HTMLLabelElement; input: HTMLInputElement; label: HTMLSpanElement } { const input = document.createElement("input"); input.type = type; input.value = value; input.placeholder = placeholder; input.required = requiredField; input.id = nextId(labelText.toLocaleLowerCase().replaceAll(/[^a-z]+/g, "-")); const field = formField(labelText, input); const label = field.querySelector("span")!; return { field, input, label }; }
-function textAreaField(labelText: string, value: string, placeholder = "", requiredField = false): { field: HTMLLabelElement; input: HTMLTextAreaElement } { const input = document.createElement("textarea"); input.value = value; input.placeholder = placeholder; input.required = requiredField; input.id = nextId(labelText.toLocaleLowerCase().replaceAll(/[^a-z]+/g, "-")); return { field: formField(labelText, input), input }; }
-function formField(labelText: string, control: HTMLElement): HTMLLabelElement { const label = document.createElement("label"); label.className = "form-field"; const text = document.createElement("span"); text.textContent = labelText; if (control.id) label.htmlFor = control.id; label.append(text, control); return label; }
-function formActions(...actions: HTMLButtonElement[]): HTMLDivElement { const row = element("div") as HTMLDivElement; row.className = "form-actions"; row.append(...actions); return row; }
-function detailRow(label: string, value: string): HTMLDivElement { const row = element("div") as HTMLDivElement; row.className = "detail-row"; const term = element("dt", label); const description = element("dd", value); row.append(term, description); return row; }
-function statusBox(): HTMLParagraphElement { const status = element("p") as HTMLParagraphElement; status.className = "status"; status.hidden = true; status.setAttribute("role", "status"); return status; }
-function showStatus(status: HTMLElement, text: string, tone: "error" | "success" = "error"): void { status.hidden = false; status.textContent = text; status.dataset.tone = tone; }
-function errorPanel(text: string): HTMLDivElement { const panel = element("div") as HTMLDivElement; panel.className = "status"; panel.dataset.tone = "error"; panel.setAttribute("role", "alert"); panel.textContent = text; return panel; }
-function option(value: string, text: string): HTMLOptionElement { const node = document.createElement("option"); node.value = value; node.textContent = text; return node; }
-function required<T extends HTMLElement>(selector: string): T { const value = document.querySelector<T>(selector); if (!value) throw new Error(`Missing ${selector}`); return value; }
+void (async () => {
+  try {
+    const onboarding = await browser.storage.local.get("onboardingComplete");
+    const state = await request<{ unlocked: boolean; hasVault: boolean; settings: { autoLockMinutes: number } } & SyncState>("GET_STATUS");
+    setUnlocked(state.unlocked); setHasVault(state.hasVault); setSyncState(state);
+    if (onboarding.onboardingComplete !== true) { showScreen("onboarding-view"); renderOnboardingStep(); }
+    else showScreen(state.hasVault ? "app-content" : "auth-choice-view");
+    $<HTMLInputElement>("#auto-lock").value = String(state.settings.autoLockMinutes);
+    if (state.unlocked) { await refreshItems(); await inspectPage(); }
+  } catch (error) { announce(error instanceof Error ? error.message : "Extension initialization failed.", true); }
+})();

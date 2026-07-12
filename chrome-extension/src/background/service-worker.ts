@@ -6,9 +6,19 @@ import { asLoginInput, exportCsv, previewCsv } from "../services/csv.js";
 import { generatePassphrase, generatePassword } from "../services/generator.js";
 import { GoogleDriveProvider } from "../services/google-drive-provider.js";
 import type { SyncReport } from "../services/sync-engine.js";
+import { signInAccount, signUpAccount } from "../services/firebase-account.js";
 
 const vault = new LocalVaultService();
-const driveProvider = new GoogleDriveProvider({ clientId: chrome.runtime.getManifest().oauth2?.client_id ?? null });
+// Public client (Web application type) authorized for this extension's
+// https://<extension-id>.chromiumapp.org/ redirect URI. Google requires a
+// client_secret for this client type even with PKCE; see the comment on
+// GoogleDriveProvider for why embedding it here is the accepted pattern for
+// a backend-free installed app. Values are injected at build time from
+// chrome-extension/.env (gitignored, see .env.example) so no credential is
+// ever committed to source control.
+const GOOGLE_DRIVE_CLIENT_ID = import.meta.env.VITE_GOOGLE_DRIVE_CLIENT_ID ?? "";
+const GOOGLE_DRIVE_CLIENT_SECRET = import.meta.env.VITE_GOOGLE_DRIVE_CLIENT_SECRET ?? "";
+const driveProvider = new GoogleDriveProvider({ clientId: GOOGLE_DRIVE_CLIENT_ID || null, clientSecret: GOOGLE_DRIVE_CLIENT_SECRET || null });
 const AUTO_LOCK_ALARM = "vault-auto-lock";
 let lastAuthenticationAt = 0;
 let syncStatus: "idle" | "syncing" | "error" = "idle";
@@ -91,6 +101,8 @@ async function handlePopup(message: Record<string, unknown>): Promise<unknown> {
     case "generator-password": { const options = record(message.options); if (!options || typeof options.length !== "number" || typeof options.uppercase !== "boolean" || typeof options.lowercase !== "boolean" || typeof options.numbers !== "boolean" || typeof options.symbols !== "boolean" || typeof options.minimumDigits !== "number" || typeof options.minimumSymbols !== "number") throw new Error("Invalid generator request."); return generatePassword(options as Parameters<typeof generatePassword>[0]); }
     case "generator-passphrase": { const options = record(message.options); if (!options || typeof options.words !== "number" || typeof options.separator !== "string" || typeof options.capitalize !== "boolean" || typeof options.includeDigit !== "boolean" || typeof options.includeSymbol !== "boolean") throw new Error("Invalid generator request."); return generatePassphrase(options as Parameters<typeof generatePassphrase>[0]); }
     case "vault-restore-encrypted": { const backup = string(message.backup); if (backup === null || message.confirmed !== true) throw new Error("Restore requires a confirmed encrypted backup."); await vault.restoreEncryptedBackup(backup, true); return { restored: true }; }
+    case "account-sign-up": { const username = string(message.username); const email = string(message.email); const password = string(message.password); if (username === null || email === null || password === null) throw new Error("Invalid account sign-up request."); await signUpAccount(username, email, password); return { signedIn: true }; }
+    case "account-sign-in": { const email = string(message.email); const password = string(message.password); if (email === null || password === null) throw new Error("Invalid account sign-in request."); await signInAccount(email, password); return { signedIn: true }; }
     default: throw new Error("Unsupported extension request.");
   }
 }

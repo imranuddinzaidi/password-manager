@@ -9,6 +9,15 @@ export function generatePassword(length = 20, options = { upper: true, lower: tr
   while (output.length < length) output.push(pick(chars)); for (let i = output.length - 1; i > 0; i--) { const j = uniform(i + 1); [output[i], output[j]] = [output[j]!, output[i]!]; } return output.join("");
 }
 const WORDS = ["amber", "anchor", "apricot", "bamboo", "cinder", "cobalt", "dawn", "ember", "falcon", "garden", "harbor", "indigo", "juniper", "lantern", "meadow", "orbit", "piano", "quartz", "raven", "saffron", "thistle", "velvet", "willow", "zephyr"];
-export function generatePassphrase(words = 5, separator = "-"): string { if (!Number.isInteger(words) || words < 3 || words > 12) throw new Error("Passphrase words must be 3–12."); return Array.from({ length: words }, () => pick(WORDS)).join(separator); }
+const DIGITS = "23456789";
+const SYMBOLS = "!#$%&*+-=?@_";
+export function generatePassphrase(options: { words: number; separator: string; capitalize: boolean; includeDigit: boolean; includeSymbol: boolean }): string {
+  const { words, separator, capitalize, includeDigit, includeSymbol } = options;
+  if (!Number.isInteger(words) || words < 3 || words > 12 || separator.length > 4) throw new Error("Invalid passphrase options.");
+  const result = Array.from({ length: words }, () => { const word = pick(WORDS); return capitalize ? `${word[0]!.toUpperCase()}${word.slice(1)}` : word; });
+  if (includeDigit) result.push(pick(DIGITS));
+  if (includeSymbol) result.push(pick(SYMBOLS));
+  return result.join(separator);
+}
 function pick(chars: string[]): string; function pick(chars: string): string; function pick(chars: string[] | string): string { return chars[uniform(chars.length)]!; }
 function uniform(max: number): number { const cutoff = 256 - (256 % max); let value = 0; do { value = randomBytes(1)[0]!; } while (value >= cutoff); return value % max; }

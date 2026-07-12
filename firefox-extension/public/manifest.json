@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
-  "name": "XooVault (Experimental)",
+  "name": "XooVault",
   "version": "0.1.0",
-  "description": "Experimental local-first encrypted password manager. Do not use with important credentials.",
+  "description": "A local-first encrypted password manager.",
   "action": {
     "default_title": "XooVault",
     "default_popup": "popup.html"

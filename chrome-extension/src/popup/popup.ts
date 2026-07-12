@@ -26,6 +26,13 @@ const editor = $<HTMLDialogElement>("#editor-dialog");
 const detail = $<HTMLDialogElement>("#detail-dialog");
 let selectedItem: VaultItem | null = null;
 let generatedValue = "";
+let syncIntent = false;
+let driveAlreadyConnected = false;
+
+const SCREENS = ["onboarding-view", "auth-choice-view", "email-auth-view", "app-content"];
+function showScreen(id: string): void {
+  for (const screenId of SCREENS) $<HTMLElement>(`#${screenId}`).hidden = screenId !== id;
+}
 
 async function request<T>(type: string, extra: Record<string, unknown> = {}): Promise<T> {
   const response = await chrome.runtime.sendMessage({ type, ...extra }) as Response<T>;
@@ -89,11 +96,79 @@ function renderOnboardingStep(): void {
 }
 async function completeOnboarding(): Promise<void> {
   await chrome.storage.local.set({ onboardingComplete: true });
-  $<HTMLElement>("#onboarding-view").hidden = true;
-  $<HTMLElement>("#app-content").hidden = false;
+  let hasVault = false;
+  try { hasVault = (await request<{ hasVault: boolean }>("vault-state")).hasVault; } catch { /* fall back to auth-choice if status is unavailable */ }
+  showScreen(hasVault ? "app-content" : "auth-choice-view");
 }
 $<HTMLButtonElement>("#onboarding-next").addEventListener("click", () => { if (onboardingStep === ONBOARDING_STEPS.length - 1) { void completeOnboarding(); return; } onboardingStep++; renderOnboardingStep(); });
 $<HTMLButtonElement>("#onboarding-skip").addEventListener("click", () => void completeOnboarding());
+
+$<HTMLButtonElement>("#auth-google").addEventListener("click", async () => {
+  const trigger = $<HTMLButtonElement>("#auth-google");
+  const status = $<HTMLElement>("#auth-status");
+  trigger.disabled = true;
+  status.textContent = "";
+  status.classList.remove("error");
+  try {
+    await request("drive-connect");
+    syncIntent = true;
+    driveAlreadyConnected = true;
+    showScreen("app-content");
+  } catch (error) {
+    status.textContent = error instanceof Error ? error.message : "Could not connect Google. Try again or choose another option.";
+    status.classList.add("error");
+  } finally {
+    trigger.disabled = false;
+  }
+});
+$<HTMLButtonElement>("#auth-email").addEventListener("click", () => { setEmailAuthMode("signin"); showScreen("email-auth-view"); });
+$<HTMLButtonElement>("#auth-local").addEventListener("click", () => { syncIntent = false; showScreen("app-content"); });
+$<HTMLButtonElement>("#email-auth-back").addEventListener("click", () => showScreen("auth-choice-view"));
+
+function setEmailAuthMode(mode: "signin" | "signup"): void {
+  const signin = mode === "signin";
+  const signinTab = $<HTMLButtonElement>("#tab-signin");
+  const signupTab = $<HTMLButtonElement>("#tab-signup");
+  signinTab.classList.toggle("active", signin);
+  signinTab.setAttribute("aria-selected", String(signin));
+  signupTab.classList.toggle("active", !signin);
+  signupTab.setAttribute("aria-selected", String(!signin));
+  $<HTMLFormElement>("#signin-form").hidden = !signin;
+  $<HTMLFormElement>("#signup-form").hidden = signin;
+  $<HTMLElement>("#email-auth-heading").textContent = signin ? "Sign in to XooVault" : "Create your XooVault account";
+  $<HTMLElement>("#email-auth-status").textContent = "";
+}
+$<HTMLButtonElement>("#tab-signin").addEventListener("click", () => setEmailAuthMode("signin"));
+$<HTMLButtonElement>("#tab-signup").addEventListener("click", () => setEmailAuthMode("signup"));
+
+$<HTMLFormElement>("#signin-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const form = new FormData(event.currentTarget as HTMLFormElement);
+  const status = $<HTMLElement>("#email-auth-status");
+  status.classList.remove("error");
+  try {
+    await request("account-sign-in", { email: form.get("email"), password: form.get("password") });
+    syncIntent = true;
+    showScreen("app-content");
+  } catch (error) {
+    status.textContent = error instanceof Error ? error.message : "Sign-in failed. Check your email and password.";
+    status.classList.add("error");
+  }
+});
+$<HTMLFormElement>("#signup-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const form = new FormData(event.currentTarget as HTMLFormElement);
+  const status = $<HTMLElement>("#email-auth-status");
+  status.classList.remove("error");
+  try {
+    await request("account-sign-up", { username: form.get("username"), email: form.get("email"), password: form.get("password") });
+    syncIntent = true;
+    showScreen("app-content");
+  } catch (error) {
+    status.textContent = error instanceof Error ? error.message : "Could not create that account.";
+    status.classList.add("error");
+  }
+});
 
 function setHasVault(hasVault: boolean): void {
   const unlockForm = $<HTMLFormElement>("#unlock-form");
@@ -104,6 +179,7 @@ function setHasVault(hasVault: boolean): void {
   recoveryDetails.hidden = !hasVault;
   createDetails.open = !hasVault;
   createSummary.hidden = !hasVault;
+  $<HTMLElement>("#access-heading").textContent = hasVault ? "Unlock your vault" : "Create your vault";
   if (!hasVault) $<HTMLInputElement>("#create-password").focus();
 }
 function setPanel(view: string): void {
@@ -161,7 +237,7 @@ function openEditor(item?: VaultItem): void {
 async function copyText(value: string, confirmation: string): Promise<void> { try { await navigator.clipboard.writeText(value); announce(confirmation); } catch { announce("Clipboard access was blocked. Select and copy the value manually.", true); } }
 function download(contents: string, type: string, name: string): void { const blob = new Blob([contents], { type }); const anchor = document.createElement("a"); const url = URL.createObjectURL(blob); anchor.href = url; anchor.download = name; anchor.click(); window.setTimeout(() => URL.revokeObjectURL(url), 0); }
 
-$<HTMLFormElement>("#create-form").addEventListener("submit", async (event) => { event.preventDefault(); const form = new FormData(event.currentTarget as HTMLFormElement); try { const result = await request<{ recoveryKey: string }>("vault-create", { masterPassword: form.get("masterPassword") }); recoveryOutput.hidden = false; recoveryOutput.textContent = `Save this recovery key in a secure place now. It will not be shown again: ${result.recoveryKey}`; setHasVault(true); setUnlocked(true); await refreshItems(); await inspectPage(); announce("Vault created and unlocked."); try { await request("drive-connect"); } catch { /* connecting Drive is optional; the vault stays fully usable locally */ } await refreshSyncState(); } catch (error) { announce(error instanceof Error ? error.message : "Create vault failed.", true); } });
+$<HTMLFormElement>("#create-form").addEventListener("submit", async (event) => { event.preventDefault(); const form = new FormData(event.currentTarget as HTMLFormElement); try { const result = await request<{ recoveryKey: string }>("vault-create", { masterPassword: form.get("masterPassword") }); recoveryOutput.hidden = false; recoveryOutput.textContent = `Save this recovery key in a secure place now. It will not be shown again: ${result.recoveryKey}`; setHasVault(true); setUnlocked(true); await refreshItems(); await inspectPage(); announce("Vault created and unlocked."); if (syncIntent && !driveAlreadyConnected) { try { await request("drive-connect"); driveAlreadyConnected = true; } catch { /* connecting Drive is optional; the vault stays fully usable locally */ } } await refreshSyncState(); } catch (error) { announce(error instanceof Error ? error.message : "Create vault failed.", true); } });
 $<HTMLFormElement>("#unlock-form").addEventListener("submit", async (event) => { event.preventDefault(); try { await request("vault-unlock", { masterPassword: new FormData(event.currentTarget as HTMLFormElement).get("masterPassword") }); setUnlocked(true); await refreshItems(); await inspectPage(); announce("Vault unlocked."); } catch { announce("Unlock failed. Check the master password or recovery key.", true); } });
 $<HTMLFormElement>("#recovery-form").addEventListener("submit", async (event) => { event.preventDefault(); try { await request("vault-recover", { recoveryKey: new FormData(event.currentTarget as HTMLFormElement).get("recoveryKey") }); setUnlocked(true); await refreshItems(); await inspectPage(); announce("Vault unlocked with recovery key."); } catch { announce("Recovery unlock failed.", true); } });
 $<HTMLButtonElement>("#lock-button").addEventListener("click", async () => { await request("vault-lock"); setUnlocked(false); items.replaceChildren(); announce("Vault locked; decrypted state was cleared."); });
@@ -187,10 +263,10 @@ $<HTMLButtonElement>("#save-settings").addEventListener("click", async () => { c
 void (async () => {
   try {
     const onboarding = await chrome.storage.local.get("onboardingComplete");
-    if (onboarding.onboardingComplete === true) { $<HTMLElement>("#onboarding-view").hidden = true; $<HTMLElement>("#app-content").hidden = false; }
-    else { $<HTMLElement>("#onboarding-view").hidden = false; $<HTMLElement>("#app-content").hidden = true; renderOnboardingStep(); }
     const state = await request<{ unlocked: boolean; hasVault: boolean } & SyncState>("vault-state");
     setUnlocked(state.unlocked); setHasVault(state.hasVault); setSyncState(state);
+    if (onboarding.onboardingComplete !== true) { showScreen("onboarding-view"); renderOnboardingStep(); }
+    else showScreen(state.hasVault ? "app-content" : "auth-choice-view");
     const settings = await loadSettings(); $<HTMLInputElement>("#auto-lock").value = String(settings.autoLockMinutes);
     if (state.unlocked) { await refreshItems(); await inspectPage(); }
   } catch (error) { announce(error instanceof Error ? error.message : "Extension initialization failed.", true); }

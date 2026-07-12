@@ -1,2 +1,6 @@
 node_modules/
 dist/
+extension-key.pem
+.env
+.env.*
+!.env.example
